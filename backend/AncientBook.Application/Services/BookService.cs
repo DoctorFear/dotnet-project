@@ -245,7 +245,7 @@ namespace AncientBook.Application.Services
                 Title = dto.Title.Trim(),
                 Author = dto.Author.Trim(),
                 PublisherId = dto.PublisherId,
-                CoverImg = dto.CoverImg,
+                CoverImg = dto.CoverImg.Trim(),
                 IsPhysicalAvailable = dto.IsPhysicalAvailable,
                 PhysicalPrice = dto.PhysicalPrice,
                 IsEBookAvailable = dto.IsEBookAvailable,
@@ -305,7 +305,7 @@ namespace AncientBook.Application.Services
             book.Title = dto.Title.Trim();
             book.Author = dto.Author.Trim();
             book.PublisherId = dto.PublisherId;
-            book.CoverImg = dto.CoverImg;
+            book.CoverImg = dto.CoverImg.Trim();
             book.IsPhysicalAvailable = dto.IsPhysicalAvailable;
             book.PhysicalPrice = dto.PhysicalPrice;
             book.IsEBookAvailable = dto.IsEBookAvailable;
@@ -427,7 +427,11 @@ namespace AncientBook.Application.Services
                 throw new ArgumentException("Tên sách, tác giả và ISBN không được để trống.");
             if (dto.Title.Trim().Length > 255 || dto.Author.Trim().Length > 255 || dto.Isbn.Trim().Length > 20)
                 throw new ArgumentException("Tên sách/tác giả tối đa 255 ký tự và ISBN tối đa 20 ký tự.");
-            if ((dto.CoverImg?.Length ?? 0) > 500 || dto.GalleryImages?.Any(url => string.IsNullOrWhiteSpace(url) || url.Length > 500) == true)
+            if (string.IsNullOrWhiteSpace(dto.CoverImg))
+            {
+                throw new ArgumentException("Ảnh bìa chính không được để trống.");
+            }
+            if (dto.CoverImg.Trim().Length > 500 || dto.GalleryImages?.Any(url => string.IsNullOrWhiteSpace(url) || url.Length > 500) == true)
                 throw new ArgumentException("Đường dẫn ảnh không được để trống hoặc dài quá 500 ký tự.");
             if (!Enum.TryParse<BookStatus>(dto.Status, true, out var status) || !Enum.IsDefined(status))
                 throw new ArgumentException("Trạng thái kinh doanh không hợp lệ.");
