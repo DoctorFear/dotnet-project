@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AncientBook.API.Controllers
 {
@@ -89,6 +90,16 @@ namespace AncientBook.API.Controllers
                 return NotFound(new { message = "Ấn bản E-Book này chưa được phát hành chính thức." });
             }
 
+            if (User.IsInRole("Member"))
+            {
+                var libraryService = HttpContext.RequestServices.GetRequiredService<ILibraryService>();
+                var access = await libraryService.CheckBookAccessAsync(CurrentUserId, edition.BookId, ct);
+                if (!access.HasAccess)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = access.Message });
+                }
+            }
+
             int totalEmbeddings = await _context.BookEmbeddings.CountAsync(e => e.EditionId == edition.Id, ct);
 
             // Cấu hình tính năng:
@@ -139,6 +150,16 @@ namespace AncientBook.API.Controllers
             if (userRole == "Member" && edition.Status != EditionPublishStatus.Published)
             {
                 return NotFound(new { message = "Ấn bản E-Book này chưa được phát hành chính thức." });
+            }
+
+            if (User.IsInRole("Member"))
+            {
+                var libraryService = HttpContext.RequestServices.GetRequiredService<ILibraryService>();
+                var access = await libraryService.CheckBookAccessAsync(CurrentUserId, edition.BookId, ct);
+                if (!access.HasAccess)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = access.Message });
+                }
             }
 
             int totalEmbeddings = await _context.BookEmbeddings.CountAsync(e => e.EditionId == edition.Id, ct);
@@ -653,6 +674,16 @@ namespace AncientBook.API.Controllers
                 return NotFound(new { message = "Không tìm thấy ấn bản E-Book." });
             }
 
+            if (User.IsInRole("Member"))
+            {
+                var libraryService = HttpContext.RequestServices.GetRequiredService<ILibraryService>();
+                var access = await libraryService.CheckBookAccessAsync(CurrentUserId, edition.BookId, ct);
+                if (!access.HasAccess)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = access.Message });
+                }
+            }
+
             // Chế độ Thị giác (Sách ảnh/Scan) KHÔNG hỗ trợ AI Copilot, bất kể trong DB có embeddings hay không
             if (edition.PresetType == EbookPresetType.ScannedBook)
             {
@@ -776,6 +807,16 @@ namespace AncientBook.API.Controllers
                 return NotFound(new { message = "Sách này chưa có ấn bản điện tử được xuất bản." });
             }
 
+            if (User.IsInRole("Member"))
+            {
+                var libraryService = HttpContext.RequestServices.GetRequiredService<ILibraryService>();
+                var access = await libraryService.CheckBookAccessAsync(CurrentUserId, bookId, ct);
+                if (!access.HasAccess)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = access.Message });
+                }
+            }
+
             return Ok(new
             {
                 editionId = edition.Id,
@@ -802,6 +843,16 @@ namespace AncientBook.API.Controllers
             if (userRole == "Member" && edition.Status != EditionPublishStatus.Published)
             {
                 return NotFound(new { message = "Ấn bản E-Book này chưa được phát hành chính thức." });
+            }
+
+            if (User.IsInRole("Member"))
+            {
+                var libraryService = HttpContext.RequestServices.GetRequiredService<ILibraryService>();
+                var access = await libraryService.CheckBookAccessAsync(CurrentUserId, edition.BookId, ct);
+                if (!access.HasAccess)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = access.Message });
+                }
             }
 
             var stream = await _fileStorageService.GetFileStreamAsync(edition.DropboxPath, ct);

@@ -10,6 +10,8 @@ import { ReaderBottomDock } from '../components/features/ebook-reader/ReaderBott
 import { ReaderCopilotSidebar } from '../components/features/ebook-reader/ReaderCopilotSidebar';
 import { ReaderTocDrawer } from '../components/features/ebook-reader/ReaderTocDrawer';
 import { ReaderAiSettingsModal } from '../components/features/ebook-reader/ReaderAiSettingsModal';
+import { useLibraryReaderBridge } from '../hooks/useLibraryReaderBridge';
+import { ReaderAccessBlockedView } from '../components/features/my-library/ReaderAccessBlockedView';
 import styles from './EbookReaderPage.module.css';
 
 export const EbookReaderPage: React.FC = () => {
@@ -17,6 +19,7 @@ export const EbookReaderPage: React.FC = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const reader = useEbookReader(bookId, location.state?.book);
+    const libraryBridge = useLibraryReaderBridge(bookId, reader, location.state?.book?.lastReadPage);
 
     const handlePageJump = () => {
         const parsed = parseInt(reader.pageInput, 10);
@@ -24,6 +27,16 @@ export const EbookReaderPage: React.FC = () => {
     };
 
     const readProgressPercent = Math.round((reader.leftPage / reader.totalPages) * 100);
+
+    if (libraryBridge.isCheckingAccess || libraryBridge.blockedMessage) {
+        return (
+            <ReaderAccessBlockedView
+                isChecking={libraryBridge.isCheckingAccess}
+                message={libraryBridge.blockedMessage}
+                book={libraryBridge.blockedBook}
+            />
+        );
+    }
 
     return (
         <div className={styles.readerShell}>

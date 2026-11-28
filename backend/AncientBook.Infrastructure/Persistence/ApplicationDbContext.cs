@@ -71,12 +71,23 @@ namespace AncientBook.Infrastructure.Persistence
         public DbSet<MembershipTier> MembershipTiers => Set<MembershipTier>();
         public DbSet<TierHistory> TierHistories => Set<TierHistory>();
 
+        // ===== UC19 - Personal Library Reading Progress =====
+        public DbSet<UserReadingProgress> UserReadingProgresses => Set<UserReadingProgress>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
             modelBuilder.Entity<WishlistItem>(entity =>
             {
                 entity.ToTable("WishlistItems");
+                entity.HasKey(x => new { x.UserId, x.BookId });
+                entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.Book).WithMany().HasForeignKey(x => x.BookId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<UserReadingProgress>(entity =>
+            {
+                entity.ToTable("UserReadingProgresses");
                 entity.HasKey(x => new { x.UserId, x.BookId });
                 entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
                 entity.HasOne(x => x.Book).WithMany().HasForeignKey(x => x.BookId).OnDelete(DeleteBehavior.Cascade);

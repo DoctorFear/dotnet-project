@@ -227,6 +227,47 @@ public partial class FPointService : IFPointService
         if (order.Status != OrderStatus.Completed || !order.IsPaid)
             throw new InvalidOperationException("Chỉ cộng điểm cho đơn hoàn thành và đã thanh toán.");
         await WorkflowSupport.LockUserAsync(_db, order.UserId);
+        // Ghi nhật ký kiểm toán khi đơn thuê sách hoàn tất thanh toán theo BR04
+        var rentalItems = await _db.Set<OrderItem>()
+            .Where(i => i.OrderId == orderId && i.PurchaseType == PurchaseType.Rental)
+            .ToListAsync();
+        if (rentalItems.Count > 0 && !await _db.Set<AuditLog>().AnyAsync(a =>
+            a.Module == "LIBRARY" && a.EntityName == "Order" && a.RecordId == orderId.ToString()))
+        {
+            var auditTimestamp = TimeZoneHelper.GetVietnamTime();
+            foreach (var rentalItem in rentalItems)
+            {
+                var isRenewal = await _db.Set<OrderItem>().AnyAsync(i =>
+                    i.BookId == rentalItem.BookId &&
+                    i.PurchaseType == PurchaseType.Rental &&
+                    i.OrderId != orderId &&
+                    i.Order != null &&
+                    i.Order.UserId == order.UserId &&
+                    i.Order.Status == OrderStatus.Completed &&
+                    i.Order.IsPaid);
+                var action = isRenewal ? "RENTAL_RENEWED" : "RENTAL_ACTIVATED";
+                _db.Set<AuditLog>().Add(new AuditLog
+                {
+                    UserId = order.UserId,
+                    Action = action,
+                    Module = "LIBRARY",
+                    EntityName = "Order",
+                    RecordId = orderId.ToString(),
+                    NewValues = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        order.UserId,
+                        rentalItem.BookId,
+                        OrderId = orderId,
+                        RentalDuration = rentalItem.RentalDuration?.ToString(),
+                        rentalItem.RentalStartDate,
+                        rentalItem.RentalEndDate
+                    }),
+                    Details = $"{(isRenewal ? "Gia hạn" : "Kích hoạt")} thuê sách #{rentalItem.BookId} qua đơn #{orderId}.",
+                    Timestamp = auditTimestamp
+                });
+            }
+            await _db.SaveChangesAsync();
+        }
         var key = $"Order:{orderId}:Earn";
         if (await _db.Set<FPoints>().AnyAsync(p => p.SourceKey == key)) return 0;
         var user = await _db.Set<User>().FirstAsync(u => u.Id == order.UserId);

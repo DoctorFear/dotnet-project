@@ -1,0 +1,233 @@
+.overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(13, 34, 107, 0.48);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 1200;
+}
+
+.modal {
+    width: 100%;
+    max-width: 520px;
+    background: #ffffff;
+    border-radius: 14px;
+    border: 1px solid #dce6f7;
+    box-shadow: 0 20px 44px rgba(13, 34, 107, 0.22);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid #dce6f7;
+    background: #f2f7ff;
+}
+
+.title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    color: #0d226b;
+}
+
+.closeBtn {
+    border: none;
+    background: transparent;
+    color: #5b6e99;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.closeBtn:hover {
+    background: #e2ecff;
+    color: #0d226b;
+}
+
+.body {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.bookPreview {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 12px;
+    background: #fafcff;
+    border: 1px solid #dce6f7;
+    border-radius: 10px;
+}
+
+.cover {
+    width: 56px;
+    height: 78px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid #dce6f7;
+    flex-shrink: 0;
+}
+
+.bookMeta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.bookTitle {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0d226b;
+    line-height: 1.35;
+}
+
+.bookAuthor {
+    font-size: 12.5px;
+    color: #5b6e99;
+}
+
+.expiryMeta {
+    font-size: 12px;
+    font-weight: 600;
+    color: #0b409c;
+}
+
+.stackingNotice {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #eef6ff;
+    border: 1px solid #bfd7ff;
+    color: #0b409c;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.blockedNotice {
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.optionsLabel {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0d226b;
+    margin-bottom: 8px;
+    display: block;
+}
+
+.optionsList {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.optionCard {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border: 1.5px solid #dce6f7;
+    border-radius: 10px;
+    background: #ffffff;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.optionCard:hover {
+    border-color: #93b4f5;
+    background: #f8fbff;
+}
+
+.optionCardSelected {
+    border-color: #0b409c;
+    background: #f0f6ff;
+}
+
+.optionLeft {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.optionTitle {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0d226b;
+}
+
+.optionSub {
+    font-size: 12px;
+    color: #5b6e99;
+}
+
+.optionPrice {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #0b409c;
+}
+
+.footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid #dce6f7;
+    background: #fafcff;
+}
+
+.cancelBtn {
+    padding: 9px 16px;
+    border-radius: 8px;
+    border: 1px solid #dce6f7;
+    background: #ffffff;
+    color: #0d226b;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cancelBtn:hover {
+    background: #f2f7ff;
+}
+
+.confirmBtn {
+    padding: 9px 18px;
+    border-radius: 8px;
+    border: none;
+    background: #0b409c;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.confirmBtn:hover:not(:disabled) {
+    background: #0d226b;
+}
+
+.confirmBtn:disabled {
+    background: #cbd5e1;
+    color: #64748b;
+    cursor: not-allowed;
+}

@@ -11,6 +11,7 @@ using AncientBook.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AncientBook.API.Controllers
 {
@@ -129,6 +130,16 @@ namespace AncientBook.API.Controllers
 
             if (User.IsInRole("Member") && edition.Status != EditionPublishStatus.Published)
                 return NotFound(new { message = "Ấn bản E-Book này chưa được phát hành chính thức." });
+
+            if (User.IsInRole("Member"))
+            {
+                var libraryService = HttpContext.RequestServices.GetRequiredService<ILibraryService>();
+                var access = await libraryService.CheckBookAccessAsync(CurrentUserId, edition.BookId, ct);
+                if (!access.HasAccess)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = access.Message });
+                }
+            }
 
             var segments = await _ttsService.GetPageSegmentsAsync(editionId, pageNumber, ct);
 
