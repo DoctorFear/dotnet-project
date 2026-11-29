@@ -12,6 +12,11 @@ namespace AncientBook.Infrastructure.Services
 {
     public class GeminiEmbeddingService : IGeminiEmbeddingService
     {
+        private static long _geminiCooldownUntilTicks = 0;
+        private static bool IsGeminiInCooldown() =>
+            DateTime.UtcNow.Ticks < Interlocked.Read(ref _geminiCooldownUntilTicks);
+        private static void TriggerGeminiCooldown(TimeSpan duration) =>
+            Interlocked.Exchange(ref _geminiCooldownUntilTicks, DateTime.UtcNow.Add(duration).Ticks);
         private const int EmbeddingDimensions = 768;
         private readonly HttpClient _httpClient;
         private readonly string _apiKey;

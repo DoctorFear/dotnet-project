@@ -1,8 +1,10 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using AncientBook.Application.Common.Interfaces.Repositories;
 using AncientBook.Application.DTOs;
@@ -29,8 +31,8 @@ namespace AncientBook.Infrastructure.Services
 
     public class EbookTtsService : IEbookTtsService
     {
-        private static readonly SemaphoreSlim SynthesisGate = new SemaphoreSlim(2);
-        private static readonly SemaphoreSlim UploadGate = new SemaphoreSlim(3);
+        private static readonly SemaphoreSlim SynthesisGate = new SemaphoreSlim(4);
+        private static readonly SemaphoreSlim UploadGate = new SemaphoreSlim(4);
         private static readonly SemaphoreSlim[] EditionGates = Enumerable.Range(0, 64)
             .Select(_ => new SemaphoreSlim(1)).ToArray();
 
@@ -39,6 +41,24 @@ namespace AncientBook.Infrastructure.Services
         private readonly ITtsDocumentExtractorService _ttsExtractor;
         private readonly ITtsAudioService _ttsAudioService;
         private readonly IFileStorageService _fileStorageService;
+
+        private sealed record VoiceTrackSpec(string Key, string Language, string Gender);
+
+        private sealed record VoiceWorkItem(
+            int PageNumber,
+            int SegmentIndex,
+            string TextContent,
+            string? ExistingUrl,
+            bool Requested,
+            string FileName);
+
+        private sealed class SegmentAudioCollector
+        {
+            public string ViFemale { get; set; } = string.Empty;
+            public string ViMale { get; set; } = string.Empty;
+            public string EnFemale { get; set; } = string.Empty;
+            public string EnMale { get; set; } = string.Empty;
+        }
 
         public EbookTtsService(
             IEbookEditionRepository editionRepo,
@@ -95,7 +115,7 @@ namespace AncientBook.Infrastructure.Services
                     }
                     catch (Exception) when (attempt < 3 && !ct.IsCancellationRequested)
                     {
-                        await Task.Delay(attempt * 600, ct);
+                        await Task.Delay(attempt * 500, ct);
                     }
                 }
 
@@ -122,17 +142,13 @@ namespace AncientBook.Infrastructure.Services
         {
             var edition = await _editionRepo.GetByIdAsync(editionId, ct);
             if (edition == null)
-            {
                 throw new KeyNotFoundException($"Không tìm thấy ấn bản sách với ID {editionId}.");
-            }
 
             if (edition.PresetType == EbookPresetType.ScannedBook)
                 throw new InvalidOperationException("Scanned books do not support TTS.");
 
             if (string.IsNullOrWhiteSpace(edition.DropboxPath))
-            {
                 throw new InvalidOperationException("Ấn bản chưa có đường dẫn tệp trên Dropbox (DropboxPath).");
-            }
 
             Stream bookStream;
             try
@@ -151,23 +167,15 @@ namespace AncientBook.Infrastructure.Services
             }
 
             if (rawSegments == null || !rawSegments.Any())
-            {
                 throw new InvalidOperationException("Không trích xuất được khối văn bản nào từ tệp sách.");
-            }
 
             if (fromPage.HasValue)
-            {
                 rawSegments = rawSegments.Where(s => s.PageNumber >= fromPage.Value).ToList();
-            }
             if (toPage.HasValue)
-            {
                 rawSegments = rawSegments.Where(s => s.PageNumber <= toPage.Value).ToList();
-            }
 
             if (!rawSegments.Any())
-            {
                 throw new InvalidOperationException("Không có khối văn bản nào nằm trong khoảng trang đã chọn.");
-            }
 
             var existingSegments = await _segmentRepo.GetByEditionIdAsync(editionId, ct);
             var targetPages = rawSegments.Select(s => s.PageNumber).Distinct().ToHashSet();
@@ -185,6 +193,14 @@ namespace AncientBook.Infrastructure.Services
             bool generateEn = language == "en" || language == "both";
             int totalGenerated = 0;
 
+            var voiceTracks = new[]
+            {
+                new VoiceTrackSpec("vi-female", "vi", "female"),
+                new VoiceTrackSpec("vi-male", "vi", "male"),
+                new VoiceTrackSpec("en-female", "en", "female"),
+                new VoiceTrackSpec("en-male", "en", "male"),
+            };
+
             var pagesGrouped = work
                 .GroupBy(s => s.PageNumber)
                 .OrderBy(g => g.Key)
@@ -195,50 +211,113 @@ namespace AncientBook.Infrastructure.Services
                 ct.ThrowIfCancellationRequested();
                 int pageNum = pageGroup.Key;
                 var pageWork = pageGroup.OrderBy(s => s.SegmentIndex).ToList();
-                var pageResults = new List<BookTtsSegment>(pageWork.Count);
 
+                var collectors = new ConcurrentDictionary<(int PageNumber, int SegmentIndex), SegmentAudioCollector>();
                 foreach (var seg in pageWork)
                 {
-                    ct.ThrowIfCancellationRequested();
+                    collectors[(seg.PageNumber, seg.SegmentIndex)] = new SegmentAudioCollector();
+                }
+
+                // Create 4 dedicated channels & 4 dedicated worker threads (1 thread per voice track)
+                var channels = voiceTracks.ToDictionary(
+                    t => t.Key,
+                    _ => Channel.CreateUnbounded<VoiceWorkItem>(new UnboundedChannelOptions
+                    {
+                        SingleReader = true,
+                        SingleWriter = true
+                    }));
+
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var laneCt = linkedCts.Token;
+
+                var workerThreads = voiceTracks.Select(track =>
+                    Task.Factory.StartNew(async () =>
+                    {
+                        try
+                        {
+                            await foreach (var item in channels[track.Key].Reader.ReadAllAsync(laneCt))
+                            {
+                                string url;
+                                if (!string.IsNullOrWhiteSpace(item.ExistingUrl))
+                                    url = item.ExistingUrl!;
+                                else if (!item.Requested)
+                                    url = string.Empty;
+                                else
+                                    url = await GenerateVoiceAsync(
+                                        item.TextContent,
+                                        track.Gender,
+                                        track.Language,
+                                        item.FileName,
+                                        ttsSubFolder,
+                                        laneCt);
+
+                                var collector = collectors[(item.PageNumber, item.SegmentIndex)];
+                                switch (track.Key)
+                                {
+                                    case "vi-female": collector.ViFemale = url; break;
+                                    case "vi-male": collector.ViMale = url; break;
+                                    case "en-female": collector.EnFemale = url; break;
+                                    case "en-male": collector.EnMale = url; break;
+                                }
+                            }
+                        }
+                        catch
+                        {
+                            linkedCts.Cancel();
+                            throw;
+                        }
+                    }, laneCt, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap()
+                ).ToArray();
+
+                // Dispatch all segments on the page across the 4 dedicated voice threads
+                foreach (var seg in pageWork)
+                {
                     existingByKey.TryGetValue((seg.PageNumber, seg.SegmentIndex), out var old);
                     if (old != null && !string.Equals(old.TextContent, seg.TextContent, StringComparison.Ordinal))
                         old = null;
 
                     string prefix = $"p{seg.PageNumber}_s{seg.SegmentIndex}";
-                    Task<string> EnsureVoice(bool requested, string? existing, string lang, string gender)
-                    {
-                        if (!string.IsNullOrWhiteSpace(existing)) return Task.FromResult(existing!);
-                        if (!requested) return Task.FromResult(string.Empty);
-                        return GenerateVoiceAsync(seg.TextContent, gender, lang,
-                            $"{prefix}_{lang}_{gender}.mp3", ttsSubFolder, ct);
-                    }
 
-                    var viFemale = EnsureVoice(generateVi, old?.AudioUrlViFemale, "vi", "female");
-                    var viMale = EnsureVoice(generateVi, old?.AudioUrlViMale, "vi", "male");
-                    var enFemale = EnsureVoice(generateEn, old?.AudioUrlEnFemale, "en", "female");
-                    var enMale = EnsureVoice(generateEn, old?.AudioUrlEnMale, "en", "male");
-                    await Task.WhenAll(viFemale, viMale, enFemale, enMale);
+                    channels["vi-female"].Writer.TryWrite(new VoiceWorkItem(
+                        seg.PageNumber, seg.SegmentIndex, seg.TextContent,
+                        old?.AudioUrlViFemale, generateVi, $"{prefix}_vi_female.mp3"));
 
-                    var viFemaleUrl = await viFemale;
-                    var viMaleUrl = await viMale;
-                    var enFemaleUrl = await enFemale;
-                    var enMaleUrl = await enMale;
+                    channels["vi-male"].Writer.TryWrite(new VoiceWorkItem(
+                        seg.PageNumber, seg.SegmentIndex, seg.TextContent,
+                        old?.AudioUrlViMale, generateVi, $"{prefix}_vi_male.mp3"));
 
-                    pageResults.Add(new BookTtsSegment
+                    channels["en-female"].Writer.TryWrite(new VoiceWorkItem(
+                        seg.PageNumber, seg.SegmentIndex, seg.TextContent,
+                        old?.AudioUrlEnFemale, generateEn, $"{prefix}_en_female.mp3"));
+
+                    channels["en-male"].Writer.TryWrite(new VoiceWorkItem(
+                        seg.PageNumber, seg.SegmentIndex, seg.TextContent,
+                        old?.AudioUrlEnMale, generateEn, $"{prefix}_en_male.mp3"));
+                }
+
+                foreach (var ch in channels.Values)
+                    ch.Writer.Complete();
+
+                await Task.WhenAll(workerThreads);
+
+                var pageResults = pageWork.Select(seg =>
+                {
+                    var c = collectors[(seg.PageNumber, seg.SegmentIndex)];
+                    return new BookTtsSegment
                     {
                         EditionId = editionId,
                         PageNumber = seg.PageNumber,
                         SegmentIndex = seg.SegmentIndex,
                         TextContent = seg.TextContent,
-                        AudioUrlViFemale = viFemaleUrl,
-                        AudioUrlViMale = viMaleUrl,
-                        AudioUrlEnFemale = enFemaleUrl,
-                        AudioUrlEnMale = enMaleUrl,
-                        AudioUrlFemale = !string.IsNullOrWhiteSpace(viFemaleUrl) ? viFemaleUrl : enFemaleUrl,
-                        AudioUrlMale = !string.IsNullOrWhiteSpace(viMaleUrl) ? viMaleUrl : enMaleUrl,
+                        AudioUrlViFemale = c.ViFemale,
+                        AudioUrlViMale = c.ViMale,
+                        AudioUrlEnFemale = c.EnFemale,
+                        AudioUrlEnMale = c.EnMale,
+                        AudioUrlFemale = !string.IsNullOrWhiteSpace(c.ViFemale) ? c.ViFemale : c.EnFemale,
+                        AudioUrlMale = !string.IsNullOrWhiteSpace(c.ViMale) ? c.ViMale : c.EnMale,
                         CreatedAt = DateTime.UtcNow
-                    });
-                }
+                    };
+                }).ToList();
 
                 var oldPageSegments = segmentsToDelete.Where(s => s.PageNumber == pageNum).ToList();
                 if (oldPageSegments.Any())
@@ -260,7 +339,7 @@ namespace AncientBook.Infrastructure.Services
             return new TtsGenerateResultDto
             {
                 Success = true,
-                Message = $"Tạo âm thanh TTS ({language}){pageRangeInfo} và đồng bộ lên Dropbox thành công.",
+                Message = $"Tạo âm thanh TTS 4 luồng ({language}){pageRangeInfo} và đồng bộ lên Dropbox thành công.",
                 TotalSegmentsGenerated = totalGenerated
             };
         }
@@ -301,9 +380,7 @@ namespace AncientBook.Infrastructure.Services
 
             var anyExistingForEdition = await _segmentRepo.GetByEditionIdAsync(editionId, ct);
             if (anyExistingForEdition.Any())
-            {
                 return new List<PageTtsResponseDto>();
-            }
 
             var edition = await _editionRepo.GetByIdAsync(editionId, ct);
             if (edition == null ||
@@ -318,9 +395,7 @@ namespace AncientBook.Infrastructure.Services
                 using var stream = await _fileStorageService.GetFileStreamAsync(edition.DropboxPath, ct);
                 var extracted = _ttsExtractor.ExtractSegments(stream, edition.PresetType);
                 if (extracted == null || !extracted.Any())
-                {
                     return new List<PageTtsResponseDto>();
-                }
 
                 var entitiesToCache = extracted
                     .Where(s => !string.IsNullOrWhiteSpace(s.TextContent))

@@ -22,6 +22,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 RUN mkdir -p /app/models/piper && \
     python -m piper.download_voices --data-dir /app/models/piper vi_VN-vais1000-medium && \
+    python -m piper.download_voices --data-dir /app/models/piper vi_VN-25hours_single-low && \
     python -m piper.download_voices --data-dir /app/models/piper en_US-lessac-medium && \
     python -m piper.download_voices --data-dir /app/models/piper en_US-ryan-medium
 

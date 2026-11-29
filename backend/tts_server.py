@@ -8,6 +8,7 @@ import logging
 import os
 import random
 import re
+import socket
 import threading
 import time
 import urllib.error
@@ -49,17 +50,19 @@ MODELS_DIR = Path(os.getenv("PIPER_MODELS_DIR", "models/piper"))
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_TTS_MODELS = [
     m.strip()
-    for m in os.getenv("GEMINI_TTS_MODELS", "gemini-2.5-flash-preview-tts,gemini-3.8-flash-tts").split(",")
+    for m in os.getenv("GEMINI_TTS_MODELS", "gemini-2.5-flash-preview-tts").split(",")
     if m.strip()
 ]
-GEMINI_TIMEOUT = float(os.getenv("TTS_GEMINI_TIMEOUT", "30"))
-GEMINI_WORKERS = max(1, int(os.getenv("TTS_GEMINI_CONCURRENCY", "2")))
+GEMINI_TIMEOUT = float(os.getenv("TTS_GEMINI_TIMEOUT", "20"))
+GEMINI_WORKERS = max(1, int(os.getenv("TTS_GEMINI_CONCURRENCY", "4")))
 
-EDGE_WORKERS = max(1, int(os.getenv("TTS_EDGE_CONCURRENCY", "2")))
+EDGE_WORKERS = max(1, int(os.getenv("TTS_EDGE_CONCURRENCY", "4")))
 EDGE_RETRIES = max(1, int(os.getenv("TTS_EDGE_RETRIES", "2")))
-EDGE_MIN_INTERVAL = max(0.0, float(os.getenv("TTS_EDGE_MIN_INTERVAL_MS", "180")) / 1000.0)
+EDGE_MIN_INTERVAL = max(0.0, float(os.getenv("TTS_EDGE_MIN_INTERVAL_MS", "120")) / 1000.0)
 EDGE_TIMEOUT = float(os.getenv("TTS_EDGE_TIMEOUT", "20"))
-LOCAL_WORKERS = max(1, int(os.getenv("TTS_LOCAL_CONCURRENCY", "2")))
+
+# 4 dedicated local worker threads matching the 4 voice lanes (vi-female, vi-male, en-female, en-male)
+LOCAL_WORKERS = max(1, int(os.getenv("TTS_LOCAL_CONCURRENCY", "4")))
 CACHE_LIMIT = max(0, int(os.getenv("TTS_CACHE_MB", "64"))) * 1024 * 1024
 DEFAULT_ENGINE = os.getenv("TTS_DEFAULT_ENGINE", "auto").lower()
 LOCAL_FIRST = os.getenv("TTS_LOCAL_FIRST", "0") == "1"
@@ -71,7 +74,6 @@ FALLBACK_SILENT_MP3 = bytes.fromhex(
     "0000000000000000000000000000000000000000000000000000000000000000"
 )
 
-# Gemini studio prebuilt voices (supports both Vietnamese and English natively)
 GEMINI_VOICE_MAP = {
     ("vi", "female"): "Aoede",
     ("vi", "male"): "Charon",
@@ -81,9 +83,22 @@ GEMINI_VOICE_MAP = {
 
 PIPER_VOICE_MAP = {
     ("vi", "female"): os.getenv("PIPER_VI_FEMALE_MODEL", "vi_VN-vais1000-medium.onnx"),
-    ("vi", "male"): os.getenv("PIPER_VI_MALE_MODEL", "vi_VN-vais1000-medium.onnx"),
+    ("vi", "male"): os.getenv("PIPER_VI_MALE_MODEL", "vi_VN-csa-voice-piper-v3-medium.onnx"),
     ("en", "female"): os.getenv("PIPER_EN_FEMALE_MODEL", "en_US-lessac-high.onnx"),
     ("en", "male"): os.getenv("PIPER_EN_MALE_MODEL", "en_US-ryan-high.onnx"),
+}
+
+
+def _parse_optional_int(env_name: str) -> Optional[int]:
+    raw = os.getenv(env_name, "").strip()
+    return int(raw) if raw.isdigit() else None
+
+
+PIPER_SPEAKER_MAP: dict[tuple[str, str], Optional[int]] = {
+    ("vi", "female"): _parse_optional_int("PIPER_VI_FEMALE_SPEAKER_ID"),
+    ("vi", "male"): _parse_optional_int("PIPER_VI_MALE_SPEAKER_ID"),
+    ("en", "female"): _parse_optional_int("PIPER_EN_FEMALE_SPEAKER_ID"),
+    ("en", "male"): _parse_optional_int("PIPER_EN_MALE_SPEAKER_ID"),
 }
 
 EDGE_VOICE_CANDIDATES = {
@@ -104,6 +119,15 @@ _edge_pace_lock: Optional[asyncio.Lock] = None
 _last_edge_start = 0.0
 _local_pool: Optional[ThreadPoolExecutor] = None
 _gemini_cooldown_until = 0.0
+_network_offline_until = 0.0
+
+
+class GeminiQuotaOrAuthError(RuntimeError):
+    pass
+
+
+class GeminiNetworkError(RuntimeError):
+    pass
 
 
 def _is_valid_onnx(path: Optional[Path]) -> bool:
@@ -130,7 +154,8 @@ def resolve_model_path(lang: str, gender: str) -> Optional[Path]:
 
 
 def piper_available(lang: str, gender: str) -> bool:
-    return bool(PiperVoice and lameenc and resolve_model_path(lang, gender) is not None)
+    # Do not require lameenc here: wav_bytes_to_audio cleanly falls back to audio/wav if lameenc is absent
+    return bool(PiperVoice and resolve_model_path(lang, gender) is not None)
 
 
 def get_model(lang: str, gender: str) -> tuple["PiperVoice", threading.Lock]:
@@ -140,7 +165,7 @@ def get_model(lang: str, gender: str) -> tuple["PiperVoice", threading.Lock]:
     resolved = path.resolve()
     with _model_lock:
         if resolved not in _models:
-            log.info("[TTS] Loading expressive local model: %s", resolved.name)
+            log.info("[TTS] Loading offline Piper model: %s", resolved.name)
             _models[resolved] = (PiperVoice.load(str(resolved), use_cuda=USE_CUDA), threading.Lock())
         return _models[resolved]
 
@@ -165,14 +190,15 @@ async def lifespan(app: FastAPI):
     _gemini_gate = asyncio.Semaphore(GEMINI_WORKERS)
     _edge_gate = asyncio.Semaphore(EDGE_WORKERS)
     _edge_pace_lock = asyncio.Lock()
-    _local_pool = ThreadPoolExecutor(max_workers=LOCAL_WORKERS, thread_name_prefix="tts-local")
+    _local_pool = ThreadPoolExecutor(max_workers=LOCAL_WORKERS, thread_name_prefix="tts-voice-worker")
     _cache.clear()
     _cache_bytes = 0
     if os.getenv("TTS_PRELOAD_MODELS", "1") == "1":
         await asyncio.get_running_loop().run_in_executor(_local_pool, warm_models)
     log.info(
-        "[TTS] Ready | GeminiKey=%s | LocalModels=%s",
-        "configured" if GEMINI_API_KEY else "via-request/fallback",
+        "[TTS] Ready | Workers=%d | GeminiKey=%s | OfflineModels=%s",
+        LOCAL_WORKERS,
+        "configured" if GEMINI_API_KEY else "via-request/offline-fallback",
         [p.name for p in sorted(MODELS_DIR.glob("*.onnx"))] if MODELS_DIR.exists() else [],
     )
     try:
@@ -234,9 +260,12 @@ def prepare_expressive_text(text: str) -> str:
 
 
 def _gemini_sync_call(text: str, lang: str, gender: str, api_key: str) -> tuple[bytes, str]:
-    global _gemini_cooldown_until
-    if time.monotonic() < _gemini_cooldown_until:
-        raise RuntimeError("Gemini TTS in quota cooldown")
+    global _gemini_cooldown_until, _network_offline_until
+    now = time.monotonic()
+    if now < _gemini_cooldown_until:
+        raise GeminiQuotaOrAuthError("Gemini TTS in quota/auth cooldown -> using offline fallback")
+    if now < _network_offline_until:
+        raise GeminiNetworkError("Network offline cooldown -> using offline fallback")
 
     voice_name = GEMINI_VOICE_MAP[(lang, gender)]
     style_instruction = (
@@ -285,28 +314,47 @@ def _gemini_sync_call(text: str, lang: str, gender: str, api_key: str) -> tuple[
             sample_rate = int(rate_match.group(1)) if rate_match else 24000
 
             wav_bytes = raw_audio if raw_audio[:4] == b"RIFF" else pcm_to_wav(raw_audio, sample_rate)
-            mp3_bytes, out_mime = wav_bytes_to_audio(wav_bytes)
-            return mp3_bytes, f"{model}:{voice_name}"
+            audio_bytes, _ = wav_bytes_to_audio(wav_bytes)
+            return audio_bytes, f"{model}:{voice_name}"
         except urllib.error.HTTPError as http_err:
             err_body = http_err.read().decode("utf-8", errors="ignore")
-            last_err = RuntimeError(f"HTTP {http_err.code}: {err_body[:200]}")
-            if http_err.code in (401, 403, 429):
-                # Quota exhausted or invalid key -> cool down for 60s so local model handles batch smoothly
+            lower_body = err_body.lower()
+            is_quota_or_auth = (
+                http_err.code in (401, 403, 429)
+                or "quota" in lower_body
+                or "resource_exhausted" in lower_body
+                or "api_key_invalid" in lower_body
+                or "rate limit" in lower_body
+            )
+            if is_quota_or_auth:
                 _gemini_cooldown_until = time.monotonic() + 60.0
-                break
+                raise GeminiQuotaOrAuthError(
+                    f"HTTP {http_err.code} quota/token exhausted: {err_body[:160]}"
+                ) from http_err
+            last_err = RuntimeError(f"HTTP {http_err.code}: {err_body[:160]}")
+        except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as net_err:
+            _network_offline_until = time.monotonic() + 20.0
+            raise GeminiNetworkError(f"Cannot connect to Gemini TTS: {net_err}") from net_err
         except Exception as exc:
             last_err = exc
 
     raise RuntimeError(f"Gemini TTS unavailable ({last_err})")
 
 
-def _synthesize_piper_wav(voice: "PiperVoice", text: str, wav: wave.Wave_write, length_scale: float) -> None:
+def _synthesize_piper_wav(
+    voice: "PiperVoice",
+    text: str,
+    wav: wave.Wave_write,
+    length_scale: float,
+    speaker_id: Optional[int] = None,
+) -> None:
     if hasattr(voice, "synthesize_wav"):
         sig = inspect.signature(voice.synthesize_wav)
         if "syn_config" in sig.parameters and SynthesisConfig is not None:
             sc_params = inspect.signature(SynthesisConfig).parameters
-            kwargs = {"length_scale": length_scale}
-            # Expressive prosody variance (richer intonation & cadence than flat default)
+            kwargs: dict = {"length_scale": length_scale}
+            if speaker_id is not None and "speaker_id" in sc_params:
+                kwargs["speaker_id"] = speaker_id
             if "noise_scale" in sc_params:
                 kwargs["noise_scale"] = 0.78
             if "noise_w_scale" in sc_params:
@@ -324,8 +372,8 @@ def _synthesize_piper_wav(voice: "PiperVoice", text: str, wav: wave.Wave_write, 
 
 def piper_synthesize(text: str, lang: str, gender: str, rate: str) -> tuple[bytes, str]:
     voice, lock = get_model(lang, gender)
+    speaker_id = PIPER_SPEAKER_MAP.get((lang, gender))
     pct = int(rate[:-1])
-    # Slightly measured storytelling pace for natural audiobook cadence
     base_speed = 0.96 if pct == 0 else (1.0 + pct / 100.0)
     speed = max(0.5, min(2.0, base_speed))
     length_scale = round(1.0 / speed, 3)
@@ -334,7 +382,7 @@ def piper_synthesize(text: str, lang: str, gender: str, rate: str) -> tuple[byte
     buffer = io.BytesIO()
     with lock:
         with wave.open(buffer, "wb") as wav:
-            _synthesize_piper_wav(voice, narration, wav, length_scale)
+            _synthesize_piper_wav(voice, narration, wav, length_scale, speaker_id=speaker_id)
 
     raw_wav = buffer.getvalue()
     if len(raw_wav) <= 44:
@@ -380,7 +428,7 @@ async def edge_synthesize(text: str, voice_candidates: list[str], rate: str, pit
                 except Exception as exc:
                     last_err = exc
                     if attempt < EDGE_RETRIES:
-                        await asyncio.sleep((0.5 * attempt) + random.uniform(0.05, 0.2))
+                        await asyncio.sleep((0.4 * attempt) + random.uniform(0.05, 0.15))
         raise RuntimeError(f"{type(last_err).__name__}: {last_err}")
 
 
@@ -397,7 +445,7 @@ async def generate(key: tuple, api_key: str) -> tuple[bytes, str, str, str]:
     elif engine == "edge":
         engines = ["edge"]
     else:
-        # Priority: Gemini Native TTS -> Expressive Local Piper -> Edge Neural
+        # Priority: Gemini Native TTS -> Offline Local Piper -> Edge Neural
         engines = (["piper", "gemini", "edge"] if (LOCAL_FIRST and has_piper)
                    else ["gemini", "piper", "edge"])
 
@@ -420,23 +468,26 @@ async def generate(key: tuple, api_key: str) -> tuple[bytes, str, str, str]:
                 raise
             except Exception as exc:
                 errors.append(f"gemini: {exc}")
-                log.warning("[TTS] Gemini failed for [%s-%s], falling back to local: %s", lang, gender, exc)
+                log.warning("[TTS] Gemini failed [%s-%s] -> falling back to offline Piper: %s", lang, gender, exc)
 
         elif choice == "piper":
             if not has_piper:
-                errors.append(f"piper(no-{lang}-model)")
+                errors.append(f"piper(no-{lang}-{gender}-model)")
                 continue
             try:
                 audio, mime = await loop.run_in_executor(_local_pool, piper_synthesize, text, lang, gender, rate)
                 model_path = resolve_model_path(lang, gender)
-                return audio, mime, "piper-expressive", model_path.stem if model_path else f"piper-{lang}-{gender}"
+                return audio, mime, "piper-offline", model_path.stem if model_path else f"piper-{lang}-{gender}"
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 errors.append(f"piper: {exc}")
-                log.warning("[TTS] Local Piper failed for [%s-%s]: %s", lang, gender, exc)
+                log.warning("[TTS] Offline Piper failed [%s-%s]: %s", lang, gender, exc)
 
         elif choice == "edge":
+            if time.monotonic() < _network_offline_until and has_piper:
+                errors.append("edge(skipped-network-offline)")
+                continue
             try:
                 audio, used_voice = await edge_synthesize(text, voice_candidates, rate, pitch)
                 return audio, "audio/mpeg", "edge-neural", used_voice
@@ -484,6 +535,7 @@ async def voices():
             "gender": gender,
             "geminiVoice": GEMINI_VOICE_MAP[(lang, gender)],
             "localModel": resolve_model_path(lang, gender).name if resolve_model_path(lang, gender) else None,
+            "speakerId": PIPER_SPEAKER_MAP.get((lang, gender)),
             "offlineAvailable": piper_available(lang, gender),
         }
         for lang in ("vi", "en")
@@ -495,8 +547,10 @@ async def voices():
 async def health():
     return {
         "status": "ok",
+        "workers": LOCAL_WORKERS,
         "geminiConfigured": bool(GEMINI_API_KEY),
-        "geminiModels": GEMINI_TTS_MODELS,
+        "geminiCooldownRemainingSec": max(0, round(_gemini_cooldown_until - time.monotonic())),
+        "networkOfflineCooldownRemainingSec": max(0, round(_network_offline_until - time.monotonic())),
         "piperAvailable": any(piper_available(*k) for k in PIPER_VOICE_MAP),
         "localModels": sorted(p.name for p in MODELS_DIR.glob("*.onnx")) if MODELS_DIR.exists() else [],
         "loadedModels": len(_models),
