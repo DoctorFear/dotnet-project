@@ -3,11 +3,12 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { authService } from '../services/authService';
 import { useUser } from '../context/UserContext';
 import { useToastNotifications } from './useToastNotifications';
-import type { 
-    LoginRequestDto, 
-    RegisterRequestDto, 
-    ForgotPasswordRequestDto, 
-    ResetPasswordRequestDto 
+import { portalMode, isAdminOnlyDomain } from '../config/portal';
+import type {
+    LoginRequestDto,
+    RegisterRequestDto,
+    ForgotPasswordRequestDto,
+    ResetPasswordRequestDto
 } from '../types/user';
 
 export const useAuthAction = () => {
@@ -24,6 +25,20 @@ export const useAuthAction = () => {
             const authData = res.data;
 
             if (res.success && authData) {
+                const isStaffRole = ['Admin', 'Staff', 'Shipper'].includes(authData.role);
+
+                // Block wrong role only on single-purpose Vercel domains (ignored locally when portalMode === 'all')
+                if (portalMode === 'admin' && !isStaffRole) {
+                    logoutClient();
+                    notify('Tài khoản khách hàng không có quyền truy cập cổng quản trị.', 'error');
+                    return;
+                }
+                if (portalMode === 'member' && isStaffRole) {
+                    logoutClient();
+                    notify('Vui lòng đăng nhập tài khoản quản trị tại trang quản lý.', 'error');
+                    return;
+                }
+
                 loginSuccess(authData);
                 notify('Đăng nhập thành công!', 'success');
                 setTimeout(() => {
@@ -34,7 +49,6 @@ export const useAuthAction = () => {
                     } else if (authData.role === 'Shipper') {
                         navigate('/shipper/orders');
                     } else {
-                        // Điều hướng quay lại nếu xuất phát từ trang chủ hoặc chi tiết sách
                         const from = location.state?.from;
                         const pathname = typeof from?.pathname === 'string' ? from.pathname : '/';
                         const allowed = pathname === '/' || /^\/books\/\d+$/.test(pathname);
@@ -77,7 +91,7 @@ export const useAuthAction = () => {
         } finally {
             logoutClient();
             notify('Đã đăng xuất khỏi hệ thống.', 'success');
-            navigate('/', { replace: true });
+            navigate(isAdminOnlyDomain ? '/login' : '/', { replace: true });
             setIsLoading(false);
         }
     };
