@@ -261,7 +261,7 @@ export default function BookEditorFields({ controller }: { controller: ReturnTyp
                                     </div>
 
                                     <div className={`${styles.formGroup} ${styles.full}`}>
-                                        <label htmlFor="coverImg">Đường dẫn ảnh bìa chính (URL)</label>
+                                        <label htmlFor="coverImg">Đường dẫn ảnh bìa chính (URL) *</label>
                                         <BookImageUpload onBusyChange={controller.onUploadBusyChange} onUploaded={urls => updateDraft('coverImg', urls[0])} />
                                         <input
                                             id="coverImg"

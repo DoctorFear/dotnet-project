@@ -385,10 +385,16 @@ export const useBookManagement = () => {
     const saveBook = async () => {
         const titleStr = typeof draft.title === 'string' ? draft.title.trim() : '';
         const isbnStr = typeof draft.isbn === 'string' ? draft.isbn.trim() : '';
+        const coverImgStr = typeof draft.coverImg === 'string' ? draft.coverImg.trim() : '';
         const categoryIds = (draft.categoryIds as number[]) || [];
 
         if (!titleStr || !isbnStr || !draft.publisherId || categoryIds.length === 0) {
             setFormWarn('Vui lòng nhập Tên sách, ISBN, chọn NXB và chọn ít nhất 1 Thể loại.');
+            return;
+        }
+
+        if (!coverImgStr) {
+            setFormWarn('Vui lòng tải lên hoặc nhập đường dẫn ảnh bìa chính.');
             return;
         }
 
@@ -450,7 +456,7 @@ export const useBookManagement = () => {
             isbn: isbnStr,
             publisherId: Number(draft.publisherId),
             categoryIds,
-            coverImg: (typeof draft.coverImg === 'string' && draft.coverImg.trim()) || '',
+            coverImg: coverImgStr,
             isPhysicalAvailable,
             physicalPrice: physicalPriceVal,
             isEBookAvailable,

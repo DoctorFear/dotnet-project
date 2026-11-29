@@ -5,7 +5,19 @@ import styles from './BookUploadFields.module.css';
 export function BookImageUpload({ multiple = false, onUploaded, onBusyChange }: { multiple?: boolean; onUploaded: (urls: string[]) => void; onBusyChange?: (busy: boolean) => void }) {
     const upload = useBookImageUpload(onBusyChange);
     return <div className={styles.field}>
-        <label>{multiple ? 'Tải ảnh gallery' : 'Tải ảnh bìa'}<input type="file" accept="image/jpeg,image/png" multiple={multiple} disabled={upload.isUploading} onChange={event => { void upload.upload(event.target.files, onUploaded); event.target.value = ''; }} /></label>
+        <label>
+            {multiple ? 'Tải ảnh gallery' : 'Tải ảnh bìa'}
+            <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple={multiple}
+                disabled={upload.isUploading}
+                onChange={(event) => {
+                    void upload.upload(event.target.files, onUploaded);
+                    event.target.value = '';
+                }}
+            />
+        </label>
         {upload.isUploading && <span role="status">Đang tải ảnh...</span>}
         {upload.error && <span role="alert">{upload.error}</span>}
     </div>;

@@ -80,12 +80,12 @@ namespace AncientBook.API.Controllers
         // UC18: Xác nhận đóng gói xong
         [HttpPost("orders/{orderId}/confirm-packing")]
         [Authorize(Roles = "Staff")]
-        public async Task<IActionResult> ConfirmPacking(int orderId)
+        public async Task<IActionResult> ConfirmPacking(int orderId, [FromBody] PackOrderRequest request)
         {
             try
             {
                 string staffUsername = User.Identity?.Name ?? "SystemStaff";
-                var result = await _fulfillmentService.ConfirmPackingAsync(orderId, staffUsername);
+                var result = await _fulfillmentService.ConfirmPackingAsync(orderId, staffUsername, request);
 
                 if (result)
                 {

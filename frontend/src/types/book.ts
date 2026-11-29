@@ -103,3 +103,10 @@ export interface BookReviewData {
     imageUrls: string | null;
     verificationLabel: string | null;
 }
+
+export interface BookReviewSummaryData {
+    bookId: number;
+    averageRating: number;
+    totalReviews: number;
+    ratingBreakdown: Record<string, number>;
+}

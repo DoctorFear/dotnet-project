@@ -139,6 +139,7 @@ builder.Services.AddScoped<IPublisherService, PublisherService>();
 builder.Services.AddScoped<IBookService, BookService>();
 builder.Services.AddScoped<IWishlistRepository, WishlistRepository>();
 builder.Services.AddScoped<IWishlistService, WishlistService>();
+builder.Services.AddScoped<ILibraryService, LibraryService>();
 builder.Services.AddScoped<IBookImageService, BookImageService>();
 builder.Services.AddScoped<ISystemSettingService, SystemSettingService>();
 builder.Services.AddScoped<IReportService, ReportService>();
@@ -251,6 +252,7 @@ using (var scope = app.Services.CreateScope())
         // Thực thi seed
         await DatabaseSeeder.SeedAsync(context, passwordHasher);
         if (app.Environment.IsDevelopment()) await OrderSeeder.SeedAsync(context, passwordHasher);
+        await ReviewAggregateSeeder.ReconcileAsync(context);
     }
     catch (Exception ex)
     {

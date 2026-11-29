@@ -1,4 +1,15 @@
-import type { AdminBookData, BookEditionUpload, BookReviewData, BookData, BookDetailData, BookFilterParams, PagedResult, ProductData, SaveBookRequest } from '../types/book';
+import type {
+    AdminBookData,
+    BookEditionUpload,
+    BookReviewData,
+    BookReviewSummaryData,
+    BookData,
+    BookDetailData,
+    BookFilterParams,
+    PagedResult,
+    ProductData,
+    SaveBookRequest,
+} from '../types/book';
 import { requestApi } from './apiClient';
 
 // Ánh xạ thông tin sách và tên nhà xuất bản, thể loại cho giao diện khách hàng.
@@ -43,12 +54,20 @@ export const deleteBook = (id: number) => requestApi<{ message: string }>(`/Book
 
 export const updateBookStatus = (id: number, status: BookData['status']) => requestApi<{ message: string }>(`/Book/${id}/status`, { method: 'PATCH', body: JSON.stringify(status) });
 
+// Tải ảnh bìa/gallery lên server (chấp nhận JPG, PNG, WebP tối đa 5 MB).
 export const uploadBookImage = async (file: File) => {
-    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 10 * 1024 * 1024)
-        throw new Error('Ảnh phải là JPG/PNG và không lớn hơn 10 MB.');
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    const maxFileSize = 5 * 1024 * 1024;
+    if (!allowedTypes.includes(file.type) || file.size === 0 || file.size > maxFileSize) {
+        throw new Error('Ảnh phải là JPG, PNG hoặc WebP và không lớn hơn 5 MB.');
+    }
+
     const body = new FormData();
     body.append('file', file);
-    return requestApi<{ fileUrl: string }>('/Book/upload-file?folder=books', { method: 'POST', body });
+    return requestApi<{ fileUrl: string }>('/Book/upload-file?folder=books', {
+        method: 'POST',
+        body,
+    });
 };
 
 export const uploadBookEdition = (bookId: number, file: File) => {
@@ -60,4 +79,18 @@ export const uploadBookEdition = (bookId: number, file: File) => {
 };
 export const publishBookEdition = (editionId: number, presetType: number) => requestApi<{ message: string }>('/EbookEditions/' + editionId + '/publish', { method: 'POST', body: JSON.stringify({ presetType }) });
 
-export const getBookReviews = (id: number, page: number) => requestApi<PagedResult<BookReviewData>>(`/Reviews/book/${id}?pageNumber=${page}&pageSize=5`);
+// Lấy danh sách đánh giá theo sách có phân trang và lọc số sao.
+export const getBookReviews = (id: number, page: number, ratingFilter?: number | null) => {
+    const query = new URLSearchParams({
+        pageNumber: String(page),
+        pageSize: '5',
+    });
+    if (ratingFilter !== undefined && ratingFilter !== null) {
+        query.set('ratingFilter', String(ratingFilter));
+    }
+    return requestApi<PagedResult<BookReviewData>>(`/Reviews/book/${id}?${query.toString()}`);
+};
+
+// Lấy tổng quan điểm đánh giá và số lượng theo từng mức sao (1-5 sao).
+export const getBookReviewSummary = (id: number) =>
+    requestApi<BookReviewSummaryData>(`/Reviews/book/${id}/summary`);
