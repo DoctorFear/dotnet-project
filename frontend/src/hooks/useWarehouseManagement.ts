@@ -183,11 +183,12 @@ export const useWarehouseManagement = () => {
         setPoFormNotes('');
         setPoFormItems([
             {
-                bookId: defaultBook?.id ?? 1,
+                bookId: defaultBook?.id ?? prefillBookId ?? 1,
                 orderedQuantity: 15,
                 unitPrice: defaultBook?.physicalPrice ?? 85000,
             },
         ]);
+        setActiveTab('purchase-orders');
         setIsCreatePoModalOpen(true);
     };
 

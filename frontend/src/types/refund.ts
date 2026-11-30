@@ -61,6 +61,30 @@ export const getRefundOrderStatusMeta = (status?: string) => {
         };
     }
 
+    if (normalized === 'completed') {
+        return {
+            label: 'Hoàn thành',
+            canApprove: false,
+            tone: 'returned' as const,
+        };
+    }
+
+    if (normalized === 'cancelled') {
+        return {
+            label: 'Đã hủy',
+            canApprove: false,
+            tone: 'default' as const,
+        };
+    }
+
+    if (normalized === 'pending') {
+        return {
+            label: 'Chờ xử lý',
+            canApprove: false,
+            tone: 'pending' as const,
+        };
+    }
+
     return {
         label: status || 'Không xác định',
         canApprove: false,

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
+import { useUser } from '../context/UserContext';
 import { shipperService } from '../services/shipperService';
 import type { OrderTrackingDetailDto, PhysicalOrderSummaryDto } from '../types/shipper';
 
 export const useOrderTracking = () => {
+    const { user } = useUser();
     const { orderId: paramOrderId } = useParams<{ orderId?: string }>();
     const [searchParams] = useSearchParams();
     const initialId = paramOrderId || searchParams.get('id') || '';
@@ -36,6 +38,7 @@ export const useOrderTracking = () => {
     };
 
     const loadRecentOrders = async () => {
+        if (user?.role !== 'Staff') return;
         try {
             const list = await shipperService.getPhysicalOrders();
             setRecentOrders(list);
@@ -54,7 +57,7 @@ export const useOrderTracking = () => {
             const num = Number(initialId.replace(/[^0-9]/g, ''));
             if (num > 0) void handleSearch(num);
         }
-    }, [initialId]);
+    }, [initialId, user?.role]);
 
     return {
         orderIdInput,

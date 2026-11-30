@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Lock, Unlock } from 'lucide-react';
 import styles from './AdminUser.module.css';
 import type { UserManagementItemDto } from '../../../types/adminUser';
@@ -18,6 +18,17 @@ export const ToggleStatusModal: React.FC<ToggleStatusModalProps> = ({
 }) => {
     const [submitting, setSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !submitting) {
+                onClose();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, submitting, onClose]);
 
     if (!isOpen || !user) return null;
 

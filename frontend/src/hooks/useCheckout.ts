@@ -16,6 +16,7 @@ export interface CheckoutItem {
     unitPrice: number;
     purchaseType?: number | string;
     rentalDuration?: number | string | null;
+    isEBookAvailable?: boolean;
 }
 
 const normalizePurchaseType = (value: CheckoutItem['purchaseType']): number => {
@@ -215,11 +216,20 @@ export const useCheckout = (cartItems: CheckoutItem[]) => {
             return;
         }
 
+        const hasPhysical = cartItems.some((item) => {
+            const pType = String(item.purchaseType ?? '').toLowerCase();
+            return pType === '1' || pType === 'physical';
+        });
+
         const selectedAddress = addresses.find((address) => address.id === selectedAddrId);
-        if (!selectedAddress) {
+        if (hasPhysical && !selectedAddress) {
             alert('Vui lòng chọn hoặc cập nhật địa chỉ nhận hàng trước khi đặt đơn!');
             return;
         }
+
+        const shippingAddress = hasPhysical
+            ? (selectedAddress?.address || '')
+            : (selectedAddress?.address || 'E-Book Online (Kích hoạt trực tuyến vào tài khoản)');
 
         setIsProcessing(true);
         setError(null);
@@ -227,7 +237,7 @@ export const useCheckout = (cartItems: CheckoutItem[]) => {
             const checkoutRequest = {
                 userId,
                 pointsUsed: pointsUsed > 0 ? pointsUsed : null,
-                shippingAddress: selectedAddress.address,
+                shippingAddress,
                 items: cartItems.map((item) => ({
                     bookId: item.bookId,
                     quantity: item.quantity,

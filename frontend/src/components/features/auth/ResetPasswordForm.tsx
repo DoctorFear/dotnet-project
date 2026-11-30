@@ -33,12 +33,11 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
 
         const newErrors: { newPassword?: string; confirmPassword?: string } = {};
 
-        // 1. Kiểm tra Mật khẩu mới: [Required], tối thiểu 8 ký tự, chữ hoa, thường, số, ký tự đặc biệt
-        const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
+        // 1. Kiểm tra Mật khẩu mới: [Required], tối thiểu 6 ký tự theo BR04 & E4
         if (!newPassword) {
             newErrors.newPassword = 'Mật khẩu mới không được để trống';
-        } else if (!passwordRegex.test(newPassword)) {
-            newErrors.newPassword = 'Mật khẩu từ 8 ký tự trở lên, gồm chữ hoa, chữ thường, số và tối thiểu 1 ký tự đặc biệt';
+        } else if (newPassword.length < 6) {
+            newErrors.newPassword = 'Mật khẩu mới phải có độ dài tối thiểu từ 6 ký tự trở lên';
         }
 
         // 2. Kiểm tra Xác nhận mật khẩu: [Required], trùng khớp
@@ -110,7 +109,7 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
                                 setNewPassword(e.target.value);
                                 if (errors.newPassword) setErrors(prev => ({ ...prev, newPassword: undefined }));
                             }}
-                            placeholder="Từ 8 ký tự, có hoa, thường, số, ký tự đặc biệt"
+                            placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)"
                             error={errors.newPassword}
                         />
 

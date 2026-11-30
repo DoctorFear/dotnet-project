@@ -58,6 +58,7 @@ export const HomePage: React.FC = () => {
                             onToggleWishlist={controller.toggleWishlist}
                             onSelectBook={controller.selectBook}
                             onAddToCart={controller.openPurchase}
+                            onResetFilters={controller.resetFilters}
                         />
                         <BookPagination page={page} pageSize={pageSize} totalCount={totalCount} onPageChange={setPage} onPageSizeChange={controller.changePageSize} />
                         </div>

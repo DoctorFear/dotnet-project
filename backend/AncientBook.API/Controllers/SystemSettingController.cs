@@ -37,7 +37,7 @@ namespace AncientBook.API.Controllers
             {
                 var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "0");
                 await _settingService.UpdateSettingsAsync(dto, userId, HttpContext.Connection.RemoteIpAddress?.ToString());
-                return Ok(new { message = "Cập nhật cài đặt hệ thống thành công!" });
+                return Ok(new { message = "Cập nhật cấu hình cài đặt chung thành công!" });
             }
             catch (ArgumentException ex)
             {
@@ -54,7 +54,7 @@ namespace AncientBook.API.Controllers
             {
                 var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "0");
                 await _settingService.RestoreDefaultSettingsAsync(userId, HttpContext.Connection.RemoteIpAddress?.ToString());
-                return Ok(new { message = "Khôi phục cài đặt mặc định thành công!" });
+                return Ok(new { message = "Đã khôi phục cài đặt về giá trị mặc định!" });
             }
             catch (ArgumentException ex)
             {

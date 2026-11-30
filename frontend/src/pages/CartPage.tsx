@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import styles from './CartPage.module.css';
 import { useCartData } from '../hooks/useBookCartAction';
 import TopBar from '../components/layout/TopBar';
@@ -10,6 +10,7 @@ import { updateCart } from '../services/bookCartService';
 
 export const CartPage: React.FC = () => {
     const { items, setItems, loading, error, updateItemQty, removeCartItem } = useCartData();
+    const [itemToDelete, setItemToDelete] = useState<number | null>(null);
 
     const allSelected = items.length > 0 && items.every((item) => item.isSelected);
 
@@ -79,7 +80,14 @@ export const CartPage: React.FC = () => {
 
     const adjustQty = (id: number, delta: number) => {
         const item = items.find((i) => i.cartItemId === id);
-        if (item) updateItemSettings(id, { quantity: item.quantity + delta });
+        if (!item) return;
+        const targetQty = item.quantity + delta;
+        if (targetQty < 1) return;
+        if (delta > 0 && item.stockQuantity !== undefined && targetQty > item.stockQuantity) {
+            alert(`Số lượng sách trong kho không đủ đáp ứng (Hiện còn: ${item.stockQuantity} cuốn)!`);
+            return;
+        }
+        updateItemSettings(id, { quantity: targetQty });
     };
 
     const handleFormatChange = (id: number, type: number) => {
@@ -90,19 +98,30 @@ export const CartPage: React.FC = () => {
         updateItemSettings(id, { rentalDuration: duration });
     };
 
-    const removeItem = async (id: number) => {
+    const removeItem = (id: number) => {
+        setItemToDelete(id);
+    };
+
+    const confirmRemove = async () => {
+        if (itemToDelete === null) return;
+        const id = itemToDelete;
+        setItemToDelete(null);
         setItems(items.filter((i) => i.cartItemId !== id));
         try {
             await removeCartItem(id);
         } catch (e) {
-           console.error(e)
+            console.error(e);
         }
     };
 
     const handleCheckout = () => {
         const selectedItems = items.filter((i) => i.isSelected);
-        if (selectedItems.length > 0) navigate('/checkout', { state: { selectedItems } });
-    }
+        if (selectedItems.length === 0) {
+            alert('Vui lòng chọn ít nhất một sản phẩm trong giỏ để tiếp tục đặt hàng!');
+            return;
+        }
+        navigate('/checkout', { state: { selectedItems } });
+    };
 
     const selectedItems = items.filter((i) => i.isSelected);
     const totalPrice = selectedItems.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
@@ -160,17 +179,83 @@ export const CartPage: React.FC = () => {
                 <section className={styles.cartSummaryFooter}>
                 <div className={styles.summaryLeftInfo}>
                     <span>Đã chọn <strong>{selectedItems.length}</strong> sản phẩm thanh toán</span>
-                    <div>Tổng tiền tạm tính: <strong>{totalPrice.toLocaleString()} đ</strong></div>
+                    <div>Tổng tiền tạm tính: <strong>{totalPrice.toLocaleString('vi-VN')} đ</strong></div>
                 </div>
                 <button
                     className={`${styles.btnProceedCheckout} ${selectedItems.length === 0 ? styles.disabled : ''}`}
-                    disabled={selectedItems.length === 0}
                     onClick={handleCheckout}
                 >
                     Tiến hành đặt mua ({selectedItems.length} sản phẩm)
                 </button>
                 </section>
             </main>
+
+            {itemToDelete !== null && (
+                <div
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        backgroundColor: 'rgba(7, 18, 51, 0.45)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        zIndex: 9999,
+                    }}
+                    onClick={() => setItemToDelete(null)}
+                >
+                    <div
+                        style={{
+                            background: '#ffffff',
+                            borderRadius: '12px',
+                            padding: '24px 28px',
+                            maxWidth: '400px',
+                            width: '90%',
+                            boxShadow: '0 8px 30px rgba(0, 0, 0, 0.2)',
+                            border: '1px solid #dce6f7',
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <h3 style={{ margin: '0 0 10px', fontSize: '17px', fontWeight: 700, color: '#071233' }}>
+                            Xác nhận xóa sản phẩm
+                        </h3>
+                        <p style={{ margin: '0 0 20px', fontSize: '14px', color: '#4b5563', lineHeight: '1.5' }}>
+                            Bạn có chắc muốn xóa sản phẩm này khỏi giỏ hàng?
+                        </p>
+                        <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+                            <button
+                                type="button"
+                                onClick={() => setItemToDelete(null)}
+                                style={{
+                                    padding: '8px 16px',
+                                    border: '1px solid #dce6f7',
+                                    borderRadius: '6px',
+                                    background: '#f8fafc',
+                                    color: '#475569',
+                                    cursor: 'pointer',
+                                    fontWeight: 600,
+                                }}
+                            >
+                                Hủy
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmRemove}
+                                style={{
+                                    padding: '8px 16px',
+                                    border: 'none',
+                                    borderRadius: '6px',
+                                    background: '#dc2626',
+                                    color: '#ffffff',
+                                    cursor: 'pointer',
+                                    fontWeight: 600,
+                                }}
+                            >
+                                Xóa
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

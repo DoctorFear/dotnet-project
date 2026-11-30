@@ -125,10 +125,11 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
                 newErrors.currentPassword = 'Mật khẩu hiện tại không được để trống';
             }
 
+            const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
             if (!formData.newPassword) {
                 newErrors.newPassword = 'Mật khẩu mới không được để trống';
-            } else if (formData.newPassword.length < 6) {
-                newErrors.newPassword = 'Mật khẩu mới phải từ 6 ký tự trở lên';
+            } else if (!passwordRegex.test(formData.newPassword)) {
+                newErrors.newPassword = 'Mật khẩu mới từ 8 ký tự trở lên, gồm chữ hoa, chữ thường, số và tối thiểu 1 ký tự đặc biệt';
             } else if (formData.newPassword === formData.currentPassword) {
                 newErrors.newPassword = 'Mật khẩu mới phải khác mật khẩu hiện tại';
             }
@@ -180,7 +181,7 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
                 }
             }
 
-            notify('Cập nhật thông tin tài khoản thành công!', 'success');
+            notify('Cập nhật thông tin thành công!', 'success');
             setTimeout(() => {
                 onClose();
             }, 500);

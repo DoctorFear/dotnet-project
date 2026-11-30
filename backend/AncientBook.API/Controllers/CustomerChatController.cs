@@ -20,7 +20,7 @@ public class FileUploadRequestDto
 
 [ApiController]
 [Route("api/chat")]
-[Authorize]
+[Authorize(Roles = "Member")]
 public class CustomerChatController : ControllerBase
 {
     private readonly IChatService _chatService;

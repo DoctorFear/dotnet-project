@@ -8,7 +8,7 @@ export const AdminBookManagementPage: React.FC = () => {
             activePage="books"
             title="Quản lý thông tin sách"
             subtitle="Kiểm soát thông tin đầu sách, thư viện ảnh, danh mục thể loại và nhà xuất bản"
-            badge="Admin Book Management"
+            badge="Staff Book Management"
         >
             <AdminBookManagement />
         </AdminLayout>

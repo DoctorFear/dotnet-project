@@ -39,5 +39,7 @@ namespace AncientBook.Application.DTOs
         public decimal UnitPrice { get; set; }
         public decimal TotalPrice => UnitPrice * Quantity;
         public Boolean isSelected { get; set; }
+        public int StockQuantity { get; set; }
+        public bool IsEBookAvailable { get; set; }
     }
 }

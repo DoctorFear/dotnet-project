@@ -5,7 +5,7 @@ import styles from './ChangePasswordSection.module.css';
 
 interface ChangePasswordSectionProps {
     onClose: () => void;
-    onSubmit: (payload: ChangePasswordRequestDto) => Promise<boolean>;
+    onSubmit: (payload: ChangePasswordRequestDto) => Promise<boolean | { success: boolean; message?: string }>;
     isSaving: boolean;
 }
 
@@ -30,7 +30,7 @@ export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({
         const newErrors: Record<string, string> = {};
 
         if (!passwordForm.currentPassword) {
-            newErrors.currentPassword = 'Mật khẩu hiện tại không chính xác';
+            newErrors.currentPassword = 'Vui lòng nhập mật khẩu hiện tại';
         }
 
         const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
@@ -52,9 +52,17 @@ export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({
         }
 
         setErrors({});
-        const success = await onSubmit(passwordForm);
-        if (success) {
+        const res = await onSubmit(passwordForm);
+        const isSuccess = typeof res === 'boolean' ? res : res.success;
+        if (isSuccess) {
             setPasswordForm({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+        } else if (typeof res === 'object' && res.message) {
+            const msg = res.message.toLowerCase();
+            if (msg.includes('mật khẩu hiện tại')) {
+                setErrors(prev => ({ ...prev, currentPassword: 'Mật khẩu hiện tại không chính xác' }));
+            } else if (msg.includes('khác mật khẩu hiện tại')) {
+                setErrors(prev => ({ ...prev, newPassword: 'Mật khẩu mới phải khác mật khẩu hiện tại' }));
+            }
         }
     };
 

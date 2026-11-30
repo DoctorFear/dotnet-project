@@ -37,6 +37,7 @@ export const ProfilePage: React.FC = () => {
     });
 
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [initialProfile, setInitialProfile] = useState<UserProfileResponseDto | null>(null);
 
     useEffect(() => {
         let isMounted = true;
@@ -72,11 +73,13 @@ export const ProfilePage: React.FC = () => {
                     }))
                     : [{ province: DEFAULT_PROVINCE_NAME, ward: '', streetAddress: '', isDefault: true }];
 
-                setProfile({
+                const loadedProfile = {
                     ...data,
                     phoneNumber: data.phoneNumber || '',
                     addresses
-                });
+                };
+                setProfile(loadedProfile);
+                setInitialProfile(JSON.parse(JSON.stringify(loadedProfile)));
             } else {
                 notify(res.message || 'Không thể tải thông tin hồ sơ cá nhân.', 'error');
             }
@@ -198,14 +201,18 @@ export const ProfilePage: React.FC = () => {
 
             if (res.success && res.data) {
                 const updatedData = res.data;
-                notify('Đã lưu thay đổi thông tin cá nhân thành công!', 'success');
-                setProfile((prev) => ({
-                    ...prev,
-                    ...updatedData,
-                    addresses: updatedData.addresses && updatedData.addresses.length > 0 
-                        ? updatedData.addresses 
-                        : prev.addresses
-                }));
+                notify('Cập nhật thông tin thành công!', 'success');
+                setProfile((prev) => {
+                    const newProfile = {
+                        ...prev,
+                        ...updatedData,
+                        addresses: updatedData.addresses && updatedData.addresses.length > 0 
+                            ? updatedData.addresses 
+                            : prev.addresses
+                    };
+                    setInitialProfile(JSON.parse(JSON.stringify(newProfile)));
+                    return newProfile;
+                });
                 updateUser({ fullName: updatedData.fullName, email: updatedData.email });
             } else {
                 notify(res.message || 'Cập nhật hồ sơ thất bại.', 'error');
@@ -218,25 +225,48 @@ export const ProfilePage: React.FC = () => {
     };
 
     // --- Đổi mật khẩu ---
-    const onChangePasswordSubmit = async (passwordForm: ChangePasswordRequestDto): Promise<boolean> => {
+    const onChangePasswordSubmit = async (passwordForm: ChangePasswordRequestDto): Promise<{ success: boolean; message?: string }> => {
         setIsSavingPassword(true);
         try {
             const res = await userService.changePassword(passwordForm);
             if (res.success) {
                 notify('Đổi mật khẩu thành công!', 'success');
                 setShowPasswordSection(false);
-                return true;
+                return { success: true };
             } else {
                 notify(res.message || 'Đổi mật khẩu thất bại.', 'error');
-                return false;
+                return { success: false, message: res.message || 'Đổi mật khẩu thất bại.' };
             }
         } catch (err: any) {
-            notify(err.message || 'Lỗi kết nối máy chủ.', 'error');
-            return false;
+            const msg = err.message || 'Lỗi kết nối máy chủ.';
+            notify(msg, 'error');
+            return { success: false, message: msg };
         } finally {
             setIsSavingPassword(false);
         }
     };
+
+    const handleCancel = () => {
+        if (initialProfile) {
+            setProfile(JSON.parse(JSON.stringify(initialProfile)));
+            setErrors({});
+            notify('Đã hủy các thay đổi và khôi phục dữ liệu ban đầu.', 'info');
+        }
+    };
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                if (showPasswordSection) {
+                    setShowPasswordSection(false);
+                } else if (initialProfile) {
+                    handleCancel();
+                }
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [initialProfile, showPasswordSection]);
 
     if (isLoading) {
         return (
@@ -270,6 +300,7 @@ export const ProfilePage: React.FC = () => {
                     onAddressChange={handleAddressChange}
                     onAddSecondAddress={handleAddSecondAddress}
                     onRemoveSecondAddress={handleRemoveSecondAddress}
+                    onCancel={handleCancel}
                     onSubmit={onSaveProfile}
                 />
 

@@ -37,6 +37,7 @@ namespace AncientBook.API.Controllers
             {
                 var id = User.FindFirst("UserId")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                 if (!int.TryParse(id, out var currentUserId)) return Unauthorized();
+                if (request.UserId > 0 && request.UserId != currentUserId) return Forbid();
                 request.UserId = currentUserId;
                 var response = await _checkoutService.ProcessCheckoutAsync(request);
                 return Ok(response);

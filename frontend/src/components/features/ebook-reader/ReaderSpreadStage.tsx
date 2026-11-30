@@ -85,7 +85,7 @@ export const ReaderSpreadStage: React.FC<Props> = ({
                 title="Bấm để nghe AI đọc đoạn này"
                 style={{ fontSize: `${fontSize}px`, lineHeight }}
             >
-                {paraText}
+                {paraText.normalize('NFC')}
             </p>
         );
     };
@@ -101,7 +101,7 @@ export const ReaderSpreadStage: React.FC<Props> = ({
                 } ${fontStyleClass}`}
             >
                 <div className={styles.pageHeaderBar}>
-                    <span className={styles.chapterTitleLabel}>{pageItem?.chapterTitle || 'Trang sách'}</span>
+                    <span className={styles.chapterTitleLabel}>{(pageItem?.chapterTitle || 'Trang sách').normalize('NFC')}</span>
                 </div>
 
                 <div className={styles.pageContentBody}>

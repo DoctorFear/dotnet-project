@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import styles from './CheckoutPage.module.css';
 import TopBar from '../components/layout/TopBar';
 import Header from '../components/layout/Header';
 import { useCheckout } from '../hooks/useCheckout';
 import type { CheckoutItem } from '../hooks/useCheckout';
+import { getCart } from '../services/bookCartService';
 import { Clock } from 'lucide-react';
 import BookCover from '../components/common/BookCover';
 import CheckoutPointsPanel from '../components/features/checkout/CheckoutPointsPanel';
@@ -12,17 +13,15 @@ import CheckoutPointsPanel from '../components/features/checkout/CheckoutPointsP
 export const CheckoutPage: React.FC = () => {
     const location = useLocation();
     const navigate = useNavigate();
-    const cartItems = useMemo<CheckoutItem[]>(() => {
+    const stateItems = useMemo<CheckoutItem[]>(() => {
         const state = location.state as { selectedItems?: CheckoutItem[] } | null;
         return Array.isArray(state?.selectedItems) ? state.selectedItems : [];
     }, [location.state]);
 
-    const hasRentalItem = cartItems.some((item) =>
-        item.purchaseType === 2 ||
-        item.purchaseType === '2' ||
-        item.purchaseType === 'Rental' ||
-        !!item.rentalDuration
-    );
+    const [fallbackItems, setFallbackItems] = useState<CheckoutItem[]>([]);
+    const [isResolvingCart, setIsResolvingCart] = useState(stateItems.length === 0);
+
+    const cartItems = stateItems.length > 0 ? stateItems : fallbackItems;
 
     const hasOnlineItem = cartItems.some((item) =>
         item.purchaseType === 2 ||
@@ -33,6 +32,11 @@ export const CheckoutPage: React.FC = () => {
         item.purchaseType === 'EBook' ||
         !!item.rentalDuration
     );
+
+    const hasPhysicalItem = cartItems.some((item) => {
+        const pType = String(item.purchaseType ?? '').toLowerCase();
+        return pType === '1' || pType === 'physical';
+    });
 
     const {
         addresses,
@@ -69,10 +73,34 @@ export const CheckoutPage: React.FC = () => {
     } = useCheckout(cartItems);
 
     useEffect(() => {
-        if (cartItems.length === 0) {
-            navigate('/cart');
+        if (stateItems.length > 0) {
+            setIsResolvingCart(false);
+            return;
         }
-    }, [cartItems, navigate]);
+        let cancelled = false;
+        (async () => {
+            try {
+                const res = await getCart();
+                const rawItems = Array.isArray(res?.items) ? res.items : Array.isArray(res?.data?.items) ? res.data.items : [];
+                const selected = rawItems.filter((item: CheckoutItem & { isSelected?: boolean }) => item.isSelected);
+                const resolved = selected.length > 0 ? selected : rawItems;
+                if (cancelled) return;
+                if (resolved.length === 0) {
+                    navigate('/cart', { replace: true });
+                } else {
+                    setFallbackItems(resolved);
+                    setIsResolvingCart(false);
+                }
+            } catch {
+                if (!cancelled) {
+                    navigate('/cart', { replace: true });
+                }
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [stateItems, navigate]);
 
     useEffect(() => {
         if (hasOnlineItem && paymentMethod === 'cod') {
@@ -127,6 +155,20 @@ export const CheckoutPage: React.FC = () => {
         );
     };
 
+    if (isResolvingCart && cartItems.length === 0) {
+        return (
+            <div className={styles.checkoutBody}>
+                <TopBar />
+                <Header />
+                <main className={styles.checkoutContainer}>
+                    <div style={{ padding: '40px', textAlign: 'center', width: '100%' }}>
+                        Đang tải thông tin thanh toán...
+                    </div>
+                </main>
+            </div>
+        );
+    }
+
     return (
         <div className={styles.checkoutBody}>
             <TopBar />
@@ -138,99 +180,188 @@ export const CheckoutPage: React.FC = () => {
                         ← Quay lại
                     </a>
 
-                    <section className={styles.checkoutCard}>
-                        <div className={styles.checkoutCardTitle}>
-                            <span>Thông tin người nhận sách</span>
-                        </div>
+                    {hasPhysicalItem ? (
+                        <section className={styles.checkoutCard}>
+                            <div className={styles.checkoutCardTitle}>
+                                <span>Thông tin người nhận sách</span>
+                            </div>
 
-                        <div className={styles.addressOptionsList}>
-                            {isLoadingAddresses ? (
-                                <p style={{ fontSize: '14px', color: '#5b6e99' }}>Đang tải địa chỉ nhận hàng...</p>
-                            ) : addresses.length === 0 ? (
-                                <div style={{ padding: '12px', border: '1px dashed #cbd5e1', borderRadius: '8px' }}>
-                                    <p style={{ fontSize: '14px', color: '#475569', marginBottom: '8px' }}>
-                                        Bạn chưa có địa chỉ nhận hàng nào trong hồ sơ.
-                                    </p>
-                                    <button
-                                        type="button"
-                                        onClick={() => navigate('/profile')}
-                                        style={{
-                                            padding: '6px 12px',
-                                            backgroundColor: '#0B409C',
-                                            color: '#fff',
-                                            border: 'none',
-                                            borderRadius: '6px',
-                                            cursor: 'pointer',
-                                            fontSize: '13px',
-                                        }}
-                                    >
-                                        Cập nhật địa chỉ ngay
-                                    </button>
-                                </div>
-                            ) : (
-                                addresses.map((addr) => (
-                                    <label
-                                        key={addr.id}
-                                        className={`${styles.addressCardItem} ${selectedAddrId === addr.id ? styles.active : ''}`}
-                                    >
-                                        <input
-                                            type="radio"
-                                            name="shippingAddress"
-                                            checked={selectedAddrId === addr.id}
-                                            onChange={() => setSelectedAddrId(addr.id)}
-                                        />
-                                        <div className={styles.addressCardContent}>
-                                            <div className={styles.addressCardHeader} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <strong>{addr.name}</strong>
-                                                {addr.isDefault && (
-                                                    <span
-                                                        style={{
-                                                            fontSize: '11px',
-                                                            padding: '2px 6px',
-                                                            backgroundColor: '#e0f2fe',
-                                                            color: '#0369a1',
-                                                            borderRadius: '4px',
-                                                            fontWeight: 600,
-                                                        }}
-                                                    >
-                                                        Mặc định
-                                                    </span>
-                                                )}
+                            <div className={styles.addressOptionsList}>
+                                {isLoadingAddresses ? (
+                                    <p style={{ fontSize: '14px', color: '#5b6e99' }}>Đang tải địa chỉ nhận hàng...</p>
+                                ) : addresses.length === 0 ? (
+                                    <div style={{ padding: '12px', border: '1px dashed #cbd5e1', borderRadius: '8px' }}>
+                                        <p style={{ fontSize: '14px', color: '#475569', marginBottom: '8px' }}>
+                                            Bạn chưa có địa chỉ nhận hàng nào trong hồ sơ.
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => navigate('/profile')}
+                                            style={{
+                                                padding: '6px 12px',
+                                                backgroundColor: '#0B409C',
+                                                color: '#fff',
+                                                border: 'none',
+                                                borderRadius: '6px',
+                                                cursor: 'pointer',
+                                                fontSize: '13px',
+                                            }}
+                                        >
+                                            Cập nhật địa chỉ ngay
+                                        </button>
+                                    </div>
+                                ) : (
+                                    addresses.map((addr) => (
+                                        <label
+                                            key={addr.id}
+                                            className={`${styles.addressCardItem} ${selectedAddrId === addr.id ? styles.active : ''}`}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="shippingAddress"
+                                                checked={selectedAddrId === addr.id}
+                                                onChange={() => setSelectedAddrId(addr.id)}
+                                            />
+                                            <div className={styles.addressCardContent}>
+                                                <div className={styles.addressCardHeader} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    <strong>{addr.name}</strong>
+                                                    {addr.isDefault && (
+                                                        <span
+                                                            style={{
+                                                                fontSize: '11px',
+                                                                padding: '2px 6px',
+                                                                backgroundColor: '#e0f2fe',
+                                                                color: '#0369a1',
+                                                                borderRadius: '4px',
+                                                                fontWeight: 600,
+                                                            }}
+                                                        >
+                                                            Mặc định
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className={styles.addressPhone}>{addr.phone} • {addr.email}</p>
+                                                <p className={styles.addressText}>{addr.address}</p>
                                             </div>
-                                            <p className={styles.addressPhone}>{addr.phone} • {addr.email}</p>
-                                            <p className={styles.addressText}>{addr.address}</p>
-                                        </div>
-                                    </label>
-                                ))
-                            )}
-                        </div>
+                                        </label>
+                                    ))
+                                )}
+                            </div>
 
-                        <div className={styles.checkoutCardTitle} style={{ marginTop: '24px' }}>
-                            <span>Danh sách sản phẩm trong đơn</span>
-                        </div>
+                            <div className={styles.checkoutCardTitle} style={{ marginTop: '24px' }}>
+                                <span>Danh sách sản phẩm trong đơn</span>
+                            </div>
 
-                        <div className={styles.cartItemsFullList}>
-                            {cartItems.map((item, idx) => (
-                                <div key={item.cartItemId || `${item.bookId}-${idx}`} className={styles.cartItemCard}>
-                                    <BookCover src={item.coverImg} className={styles.cartItemImg} title={item.title} />
-                                    <div className={styles.cartItemInfo}>
-                                        <h4 className={styles.cartItemTitle}>{item.title}</h4>
-                                        <div className={styles.cartItemQtyPrice}>
-                                            {renderPurchaseFormat(item)}
-                                            <strong style={{ color: '#0B409C' }}>{item.unitPrice?.toLocaleString()} đ</strong>
+                            <div className={styles.cartItemsFullList}>
+                                {cartItems.map((item, idx) => {
+                                    const isPhysical = String(item.purchaseType ?? '').toLowerCase() === '1' || String(item.purchaseType ?? '').toLowerCase() === 'physical';
+                                    const hasBonusEbook = isPhysical && (item.isEBookAvailable ?? true);
+
+                                    if (isResolvingCart && cartItems.length === 0) {
+        return (
+            <div className={styles.checkoutBody}>
+                <TopBar />
+                <Header />
+                <main className={styles.checkoutContainer}>
+                    <div style={{ padding: '40px', textAlign: 'center', width: '100%' }}>
+                        Đang tải thông tin thanh toán...
+                    </div>
+                </main>
+            </div>
+        );
+    }
+
+    return (
+                                        <React.Fragment key={item.cartItemId || `${item.bookId}-${idx}`}>
+                                            <div className={styles.cartItemCard}>
+                                                <BookCover src={item.coverImg} className={styles.cartItemImg} title={item.title} />
+                                                <div className={styles.cartItemInfo}>
+                                                    <h4 className={styles.cartItemTitle}>{item.title}</h4>
+                                                    <div className={styles.cartItemQtyPrice}>
+                                                        {renderPurchaseFormat(item)}
+                                                        <strong style={{ color: '#0B409C' }}>{item.unitPrice?.toLocaleString('vi-VN')} đ</strong>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            {hasBonusEbook && (
+                                                <div
+                                                    className={styles.cartItemCard}
+                                                    style={{
+                                                        marginLeft: '20px',
+                                                        backgroundColor: '#f8fafc',
+                                                        borderLeft: '3px solid #10b981',
+                                                        padding: '10px 14px'
+                                                    }}
+                                                >
+                                                    <div className={styles.cartItemInfo}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                            <span style={{ fontSize: '12px', fontWeight: 700, color: '#059669', backgroundColor: '#d1fae5', padding: '2px 8px', borderRadius: '4px' }}>
+                                                                🎁 Quà tặng kèm
+                                                            </span>
+                                                            <h5 style={{ margin: 0, fontSize: '13px', color: '#334155' }}>
+                                                                Bản quyền E-Book đọc trực tuyến vĩnh viễn
+                                                            </h5>
+                                                        </div>
+                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
+                                                            <span style={{ fontSize: '12px', color: '#64748b' }}>Theo ấn bản sách in vật lý</span>
+                                                            <strong style={{ color: '#059669', fontSize: '13px' }}>0 đ (Miễn phí)</strong>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </React.Fragment>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    ) : (
+                        <section className={styles.checkoutCard}>
+                            <div style={{ padding: '16px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', marginBottom: '20px' }}>
+                                <div className={styles.checkoutCardTitle} style={{ borderBottom: '1px solid #bbf7d0', paddingBottom: '8px', marginBottom: '10px' }}>
+                                    <span style={{ color: '#166534', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        ✨ Hình thức nhận ấn bản số (E-Book)
+                                    </span>
+                                </div>
+                                <div style={{ fontSize: '13.5px', color: '#15803d', lineHeight: '1.6' }}>
+                                    <p style={{ margin: '0 0 6px 0' }}>
+                                        • Đơn hàng của bạn chỉ bao gồm <strong>sách điện tử E-Book / Thuê đọc online</strong>.
+                                    </p>
+                                    <p style={{ margin: '0 0 6px 0' }}>
+                                        • Không cần địa chỉ giao nhận vật lý – <strong>Phí vận chuyển: 0 đ</strong>.
+                                    </p>
+                                    <p style={{ margin: 0 }}>
+                                        • Quyền đọc sách sẽ được kích hoạt trực tiếp vào <strong>Tủ sách cá nhân</strong> của tài khoản ngay sau khi thanh toán thành công!
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className={styles.checkoutCardTitle}>
+                                <span>Danh sách sản phẩm trong đơn</span>
+                            </div>
+
+                            <div className={styles.cartItemsFullList}>
+                                {cartItems.map((item, idx) => (
+                                    <div key={item.cartItemId || `${item.bookId}-${idx}`} className={styles.cartItemCard}>
+                                        <BookCover src={item.coverImg} className={styles.cartItemImg} title={item.title} />
+                                        <div className={styles.cartItemInfo}>
+                                            <h4 className={styles.cartItemTitle}>{item.title}</h4>
+                                            <div className={styles.cartItemQtyPrice}>
+                                                {renderPurchaseFormat(item)}
+                                                <strong style={{ color: '#0B409C' }}>{item.unitPrice?.toLocaleString('vi-VN')} đ</strong>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                            ))}
-                        </div>
-                    </section>
+                                ))}
+                            </div>
+                        </section>
+                    )}
                 </div>
 
                 <div className={styles.checkoutRightColumn}>
                     <section className={styles.checkoutCard}>
                         <div className={styles.checkoutCardTitle}><span>Phương thức thanh toán</span></div>
                         <div className={styles.paymentOptionsList}>
-                            {!hasRentalItem && (
+                            {!hasOnlineItem && (
                                 <label className={styles.paymentOptionItem}>
                                     <input type="radio" value="cod" checked={paymentMethod === 'cod'} onChange={() => setPaymentMethod('cod')} />
                                     <div><h4>Thanh toán khi nhận hàng (COD)</h4></div>
@@ -269,28 +400,28 @@ export const CheckoutPage: React.FC = () => {
 
                         <div className={styles.calcRow} style={{ marginTop: '20px' }}>
                             <span>Tạm tính tiền sách:</span>
-                            <strong>{subTotal.toLocaleString()} đ</strong>
+                            <strong>{subTotal.toLocaleString('vi-VN')} đ</strong>
                         </div>
                         <div className={styles.calcRow}>
                             <span>Phí vận chuyển:</span>
-                            <strong>{shippingFee.toLocaleString()} đ</strong>
+                            <strong>{shippingFee.toLocaleString('vi-VN')} đ</strong>
                         </div>
                         {discountVal > 0 && (
                             <div className={styles.calcRow} style={{ color: '#15803d' }}>
                                 <span>Giảm giá (F-Points):</span>
-                                <strong>- {discountVal.toLocaleString()} đ</strong>
+                                <strong>- {discountVal.toLocaleString('vi-VN')} đ</strong>
                             </div>
                         )}
                         <div className={`${styles.calcRow} ${styles.total}`}>
                             <span>Tổng cộng:</span>
-                            <span className={styles.totalPriceVal}>{finalTotal.toLocaleString()} đ</span>
+                            <span className={styles.totalPriceVal}>{finalTotal.toLocaleString('vi-VN')} đ</span>
                         </div>
 
                         <button
                             type="button"
                             className={styles.btnCompleteOrder}
                             onClick={submitCheckout}
-                            disabled={isProcessing || isLoadingAddresses || addresses.length === 0}
+                            disabled={isProcessing || (hasPhysicalItem && (isLoadingAddresses || addresses.length === 0))}
                         >
                             {isProcessing ? 'Đang xử lý...' : 'Đặt mua đơn hàng ngay'}
                         </button>

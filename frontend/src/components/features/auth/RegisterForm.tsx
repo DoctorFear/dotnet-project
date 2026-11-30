@@ -5,7 +5,7 @@ import type { RegisterRequestDto } from '../../../types/user';
 import styles from './RegisterForm.module.css';
 
 interface RegisterFormProps {
-    onSubmit: (payload: RegisterRequestDto) => void;
+    onSubmit: (payload: RegisterRequestDto) => Promise<{ success: boolean; message?: string } | void> | void;
     isLoading: boolean;
 }
 
@@ -33,7 +33,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSubmit, isLoading 
         }
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
         const fullName = formData.fullName.trim();
@@ -101,7 +101,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSubmit, isLoading 
 
         setErrors({});
 
-        onSubmit({
+        const result = await onSubmit({
             fullName,
             username,
             email,
@@ -109,6 +109,15 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSubmit, isLoading 
             password,
             confirmPassword
         });
+
+        if (result && !result.success && result.message) {
+            const msg = result.message.toLowerCase();
+            if (msg.includes('tên đăng nhập') || msg.includes('username')) {
+                setErrors(prev => ({ ...prev, username: 'Tên đăng nhập đã tồn tại trong hệ thống' }));
+            } else if (msg.includes('email')) {
+                setErrors(prev => ({ ...prev, email: 'Địa chỉ email này đã được sử dụng' }));
+            }
+        }
     };
 
     return (

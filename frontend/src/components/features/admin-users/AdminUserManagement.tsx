@@ -161,7 +161,7 @@ export const AdminUserManagement: React.FC<AdminUserManagementProps> = ({
                     : newRole === UserRoleEnum.Shipper
                     ? 'Nhân viên giao hàng'
                     : 'Nhân viên hệ thống';
-            showSuccessToast(`Đã chuyển @${username} sang vai trò: ${roleLabel}`);
+            showSuccessToast(`Đã chuyển @${username} sang vai trò ${roleLabel} thành công!`);
             await loadUsers();
             return { success: true };
         } catch (err: unknown) {

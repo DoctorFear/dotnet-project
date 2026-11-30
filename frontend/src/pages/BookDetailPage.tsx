@@ -24,10 +24,12 @@ import BookReviewEntry from '../components/features/storefront/BookReviewEntry';
 import WishlistLoginPrompt from '../components/features/storefront/WishlistLoginPrompt';
 import StockAvailabilityBadge from '../components/common/StockAvailabilityBadge';
 import { useBookFilterOptions } from '../hooks/useBookFilterOptions';
+import { checkLibraryBookAccess } from '../services/libraryService';
+import { AlreadyOwnedPrompt, RentalExtendPrompt } from '../components/features/storefront/BookOwnershipPrompt';
 
 export const BookDetailPage: React.FC = () => {
     const { id } = useParams();
-    const { book: bookData, relatedBooks, sameAuthorBooks, isLoading, error } = useBookDetail(id);
+    const { book: bookData, relatedBooks, sameAuthorBooks, isLoading } = useBookDetail(id);
     const navigate = useNavigate();
     const location = useLocation();
     const { isLoggedIn } = useUser();
@@ -43,6 +45,8 @@ export const BookDetailPage: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'desc' | 'specs' | 'reviews'>('desc');
     const [reviewCounts, setReviewCounts] = useState<Record<number, number>>({});
     const [reviewRefreshVersion, setReviewRefreshVersion] = useState(0);
+    const [alreadyOwnedPrompt, setAlreadyOwnedPrompt] = useState(false);
+    const [rentalExtendPrompt, setRentalExtendPrompt] = useState<{ currentExpiry: string | null } | null>(null);
     const updateReviewCount = useCallback((bookId: number, count: number) => {
         setReviewCounts(current => current[bookId] === count ? current : { ...current, [bookId]: count });
     }, []);
@@ -57,17 +61,25 @@ export const BookDetailPage: React.FC = () => {
     }
 
     if (!bookData) {
-        return <div className={styles.containerDetail}>{error || 'Không tìm thấy thông tin sách.'}</div>;
+        return (
+            <div className={styles.page}>
+                <TopBar />
+                <Header wishlistCount={wishlist.wishlistCount} onSearch={term => navigate(`/?search=${encodeURIComponent(term)}`)} />
+                <main className={styles.containerDetail}>
+                    <div className={styles.notFoundBox}>
+                        <h2 className={styles.notFoundTitle}>Không tìm thấy thông tin cuốn sách yêu cầu!</h2>
+                        <button type="button" className={styles.notFoundBtn} onClick={() => navigate('/')}>
+                            Quay về Trang chủ
+                        </button>
+                    </div>
+                </main>
+            </div>
+        );
     }
 
 
-    // Mua ngay: Chuyển hướng trực tiếp đến trang xác nhận thanh toán chỉ riêng sản phẩm được chọn
-    const handleBuyNow = () => {
+    const proceedToCheckout = () => {
         if (!bookData || !canPurchase) return;
-        if (!isLoggedIn) {
-            navigate('/login', { state: { from: location } });
-            return;
-        }
 
         const immediateCheckoutItem = {
             cartItemId: 0,
@@ -80,9 +92,45 @@ export const BookDetailPage: React.FC = () => {
             rentalDuration: selection.format === 'rental' ? { week: 1, month: 2, year: 3 }[selection.duration] : null,
             unitPrice: selection.price,
             isSelected: true,
+            isEBookAvailable: bookData.isEBookAvailable ?? false,
         };
 
         navigate('/checkout', { state: { selectedItems: [immediateCheckoutItem] } });
+    };
+
+    // Mua ngay / Thuê ngay: Chuyển hướng trực tiếp đến trang xác nhận thanh toán chỉ riêng sản phẩm được chọn (UC20)
+    const handleBuyNow = async () => {
+        if (!bookData || !canPurchase) return;
+        if (!isLoggedIn) {
+            if (selection.format === 'ebook' || selection.format === 'rental') {
+                notify('Vui lòng đăng nhập để lưu trữ sách điện tử vào Tủ sách cá nhân của bạn!', 'info');
+            } else {
+                notify('Vui lòng đăng nhập để tiến hành đặt hàng và tích lũy điểm thưởng F-Point!', 'info');
+            }
+            navigate('/login', { state: { from: location } });
+            return;
+        }
+
+        // Kiểm tra quyền sở hữu đối với sản phẩm số E-Book / Thuê đọc (Luồng rẽ nhánh A2, A3)
+        if (selection.format === 'ebook' || selection.format === 'rental') {
+            try {
+                const access = await checkLibraryBookAccess(bookData.id);
+                if (access.hasAccess && access.accessType === 'owned') {
+                    // Luồng A2: Khách hàng đã sở hữu bản E-Book vĩnh viễn
+                    setAlreadyOwnedPrompt(true);
+                    return;
+                }
+                if (selection.format === 'rental' && access.hasAccess && access.accessType === 'rented' && !access.isExpired) {
+                    // Luồng A3: Khách hàng đang có gói thuê E-Book còn hiệu lực
+                    setRentalExtendPrompt({ currentExpiry: access.rentalExpiresAt });
+                    return;
+                }
+            } catch {
+                // Tiếp tục điều hướng nếu không tra cứu được quyền truy cập
+            }
+        }
+
+        proceedToCheckout();
     };
 
     const hasPhysical = bookData.isPhysicalAvailable && (bookData.stockCount ?? 0) > 0;
@@ -99,6 +147,23 @@ export const BookDetailPage: React.FC = () => {
     return (
         <div className={styles.page}>
             {wishlist.loginPromptOpen && <WishlistLoginPrompt onClose={wishlist.closeLoginPrompt} onLogin={wishlist.goToLogin} />}
+            <AlreadyOwnedPrompt
+                isOpen={alreadyOwnedPrompt}
+                onClose={() => setAlreadyOwnedPrompt(false)}
+                onReadNow={() => {
+                    setAlreadyOwnedPrompt(false);
+                    navigate(`/reader/${bookData.id}`);
+                }}
+            />
+            <RentalExtendPrompt
+                isOpen={rentalExtendPrompt !== null}
+                currentExpiry={rentalExtendPrompt?.currentExpiry ?? null}
+                onClose={() => setRentalExtendPrompt(null)}
+                onConfirm={() => {
+                    setRentalExtendPrompt(null);
+                    proceedToCheckout();
+                }}
+            />
             {!purchaseBook && <ToastNotification toasts={[...wishlist.toasts, ...toasts]} onClose={id => { wishlist.dismissToast(id); dismissToast(id); }} />}
             {purchaseBook && <BookPurchaseDialog key={purchaseBook.id} book={purchaseBook} isSubmitting={isSubmitting} onClose={() => setPurchaseBook(null)} onConfirm={submitPurchase}><ToastNotification toasts={toasts} onClose={dismissToast} /></BookPurchaseDialog>}
             <TopBar />
@@ -142,27 +207,15 @@ export const BookDetailPage: React.FC = () => {
                             </span>
                         </div>
 
-                        {bookData.status === 'selling' && hasPhysical && bookData.stockStatus === 'low_stock' && (
+                        {bookData.status === 'selling' && bookData.isPhysicalAvailable && (
                             <div style={{ margin: '10px 0 4px' }}>
                                 <StockAvailabilityBadge book={bookData} />
                             </div>
                         )}
 
                         {bookData.status === 'stopped' && (
-                            <div>
-                                <div style={{ padding: '12px 16px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', color: '#991b1b', fontSize: '13.5px', fontWeight: 600, margin: '14px 0' }}>
-                                    Tác phẩm hiện đã ngừng kinh doanh trên toàn hệ thống.
-                                </div>
-                                <div className={styles.actionBtnsGroup}>
-                                    <button
-                                        type="button"
-                                        className={styles.btnAddCartLg}
-                                        disabled
-                                        style={{ backgroundColor: '#f1f5f9', color: '#94a3b8', borderColor: '#e2e8f0', cursor: 'not-allowed' }}
-                                    >
-                                        Ngừng kinh doanh
-                                    </button>
-                                </div>
+                            <div style={{ padding: '12px 16px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', color: '#991b1b', fontSize: '13.5px', fontWeight: 600, margin: '14px 0' }}>
+                                Sản phẩm này hiện đang tạm ngừng kinh doanh!
                             </div>
                         )}
 
@@ -222,7 +275,7 @@ export const BookDetailPage: React.FC = () => {
                                     disabled={isSubmitting || !canPurchase}
                                     onClick={handleBuyNow}
                                 >
-                                    Mua ngay
+                                    {selection.format === 'rental' ? 'Thuê ngay' : 'Mua ngay'}
                                 </button>
                             </div>
                         )}

@@ -39,6 +39,17 @@ export const ChangeRoleModal: React.FC<ChangeRoleModalProps> = ({
         }
     }, [user, isOpen]);
 
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !isSubmitting) {
+                onClose();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, isSubmitting, onClose]);
+
     if (!isOpen || !user) return null;
 
     const handleSave = async () => {

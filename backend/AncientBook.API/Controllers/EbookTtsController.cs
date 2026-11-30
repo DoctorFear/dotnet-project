@@ -46,7 +46,7 @@ namespace AncientBook.API.Controllers
         /// Nhân viên kích hoạt tiến trình tạo giọng đọc AI (Hỗ trợ sinh cả tiếng Việt & tiếng Anh, lưu theo từng trang)
         /// </summary>
         [HttpPost("generate")]
-        [Authorize(Roles = "Staff,Admin")]
+        [Authorize(Roles = "Staff")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -115,7 +115,7 @@ namespace AncientBook.API.Controllers
         /// Độc giả lấy danh sách các đoạn âm thanh MP3 kèm text hiển thị theo từng trang sách
         /// </summary>
         [HttpGet("pages/{pageNumber:int}/segments")]
-        [Authorize(Roles = "Staff,Member,Admin")]
+        [Authorize(Roles = "Staff,Member")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetPageSegments(
             [FromRoute] int editionId,

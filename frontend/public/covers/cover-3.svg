@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 460" width="320" height="460">
+  <defs>
+    <linearGradient id="bg3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22345C"/>
+      <stop offset="100%" stop-color="#131E38"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="460" rx="8" fill="url(#bg3)"/>
+  <rect x="14" y="0" width="10" height="460" fill="#0B1326" opacity="0.5"/>
+  <rect x="34" y="24" width="262" height="412" rx="4" fill="none" stroke="#DFC48D" stroke-width="2" opacity="0.85"/>
+  <rect x="42" y="32" width="246" height="396" rx="2" fill="none" stroke="#DFC48D" stroke-width="1" opacity="0.45"/>
+  <rect x="121" y="131" width="88" height="88" rx="44" fill="none" stroke="#DFC48D" stroke-width="2" opacity="0.85"/>
+  <path d="M140 160 C150 151, 160 155, 165 162 C170 155, 180 151, 190 160 L190 194 C180 187, 170 191, 165 197 C160 191, 150 187, 140 194 Z" fill="none" stroke="#F7EEDB" stroke-width="2.2" stroke-linejoin="round"/>
+  <line x1="165" y1="162" x2="165" y2="197" stroke="#F7EEDB" stroke-width="1.8"/>
+  <text x="165" y="278" text-anchor="middle" font-family="Georgia, serif" font-size="22" font-weight="bold" fill="#F7EEDB" letter-spacing="1.5">ANCIENT BOOK</text>
+  <line x1="95" y1="296" x2="235" y2="296" stroke="#DFC48D" stroke-width="1.2" opacity="0.7"/>
+  <text x="165" y="322" text-anchor="middle" font-family="Georgia, serif" font-size="13" fill="#DFC48D" letter-spacing="2">VĂN HIẾN NGÀN NĂM</text>
+</svg>

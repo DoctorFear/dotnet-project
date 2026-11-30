@@ -56,7 +56,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     return (
         <>
             <div className={styles.overlay}>
-                <div className={styles.modal}>
+                <div className={styles.modal} role="dialog" aria-modal="true" aria-label={`Chi tiết đơn hàng #${order.id}`}>
                     <div className={styles.modalHeader}>
                         <div>
                             <h3>Chi tiết đơn hàng #{order.id}</h3>

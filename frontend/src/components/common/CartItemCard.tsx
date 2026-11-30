@@ -26,7 +26,7 @@ export const CartItemCard: React.FC<CartItemDto> = ({
                 <h4 className={styles.cartItemTitle}>{item.title}</h4>
                 <p className={styles.cartItemAuthor}>Tác giả: {item.author}</p>
                 <div className={styles.cartItemPriceSet}>
-                    <span className={styles.itemSalePrice}>{item.unitPrice?.toLocaleString()} đ</span>
+                    <span className={styles.itemSalePrice}>{item.unitPrice?.toLocaleString('vi-VN')} đ</span>
                     {item.purchaseType === 2 && (
                         <span className={styles.rentalLabel}>
                             / {item.rentalDuration === 1 ? 'Tuần' : item.rentalDuration === 2 ? 'Tháng' : 'Năm'}
@@ -56,7 +56,12 @@ export const CartItemCard: React.FC<CartItemDto> = ({
                         <div className={styles.qtySelector}>
                             <button type="button" className={styles.qtyBtn} onClick={() => onQtyChange(item.cartItemId, -1)}>-</button>
                             <input type="text" className={styles.qtyInput} value={item.quantity} readOnly />
-                            <button type="button" className={styles.qtyBtn} onClick={() => onQtyChange(item.cartItemId, 1)}>+</button>
+                            <button
+                                type="button"
+                                className={styles.qtyBtn}
+                                disabled={item.stockQuantity !== undefined && item.quantity >= item.stockQuantity}
+                                onClick={() => onQtyChange(item.cartItemId, 1)}
+                            >+</button>
                         </div>
                     )}
 

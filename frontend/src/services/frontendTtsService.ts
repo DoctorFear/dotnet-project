@@ -94,6 +94,7 @@ export class FrontendTtsEngine {
     public onSentenceChange?: (sentence: TtsSentence | null, index: number) => void;
     public onFinishedAll?: () => void;
     public onPageComplete?: (pageNumber: number) => void;
+    public onError?: (errorMsg: string) => void;
 
     constructor() {
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -541,6 +542,7 @@ export class FrontendTtsEngine {
             if (this.currentUtterance !== utter || e.error === 'interrupted' || e.error === 'canceled') return;
             console.warn('[Frontend TTS Web Speech Error]', e);
             this.stop();
+            this.onError?.('Tạm thời không thể tải luồng âm thanh đọc sách. Vui lòng thử lại sau ít phút!');
         };
 
         this.currentUtterance = utter;
@@ -552,6 +554,7 @@ export class FrontendTtsEngine {
         } catch (err) {
             console.error('[Frontend TTS Speak Failure]', err);
             this.stop();
+            this.onError?.('Tạm thời không thể tải luồng âm thanh đọc sách. Vui lòng thử lại sau ít phút!');
         }
     }
 

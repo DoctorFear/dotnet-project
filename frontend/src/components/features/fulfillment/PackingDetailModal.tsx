@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ClipboardCheck, PackageCheck, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, PackageCheck, Printer, XCircle } from 'lucide-react';
 import type { useFulfillment } from '../../../hooks/useFulfillment';
 import type { PackingVerification } from '../../../types/workflow';
 import { WorkflowError, WorkflowModal } from '../workflow/WorkflowShared';
@@ -204,6 +204,11 @@ export default function PackingDetailModal({
 
             <div className={common.dialogFooter}>
                 <button type="button" className={common.secondary} onClick={close} disabled={packing.busy}>Đóng</button>
+                {detail && prepared && (
+                    <button type="button" className={common.primary} onClick={() => window.print()}>
+                        <Printer size={15} /> In phiếu đóng gói / vận đơn
+                    </button>
+                )}
                 {detail && !prepared && detail.canConfirmPacking !== false && (issue ? (
                     <button
                         type="button"

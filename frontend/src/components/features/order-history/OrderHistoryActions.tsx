@@ -17,6 +17,7 @@ export default function OrderHistoryActions({ order, item, detailPath, returnPat
             {!item && canCancelOrder(order) && <button type="button" className={styles.danger} onClick={() => form.open('cancel')}>Hủy đơn</button>}
             {allowReview && canReviewOrder(order) && needsReview && <button type="button" className={styles.primary} onClick={() => form.open('review')}>Đánh giá</button>}
             {!item && canReturnOrder(order) && withinReturnWindow(order) && <button type="button" className={styles.danger} onClick={() => form.open('return')}>Hoàn hàng</button>}
+            {item && order.status === OrderStatus.Completed && (purchaseType(item) === 'ebook' || purchaseType(item) === 'rental') && bookIdOf(item) > 0 && <button type="button" className={styles.primary} onClick={() => navigate(`/reader/${bookIdOf(item)}`)}>Đọc sách ngay</button>}
             {item && order.status === OrderStatus.Completed && purchaseType(item) !== 'ebook' && bookIdOf(item) > 0 && <button type="button" className={styles.secondary} onClick={() => navigate(purchaseLink(item))}>{purchaseType(item) === 'rental' ? 'Gia hạn' : 'Mua lại'}</button>}
         </div>
         {form.mode && <OrderActionFields order={order} form={form} />}

@@ -8,7 +8,7 @@ export const AdminOrderManagementPage: React.FC = () => {
             activePage="orders"
             title="Quản lý đơn hàng"
             subtitle="Kiểm tra thông tin, cập nhật trạng thái và duyệt hoàn trả đơn hàng"
-            badge="Admin Order Management"
+            badge="Staff Order Management"
         >
             <AdminOrderManagement />
         </AdminLayout>

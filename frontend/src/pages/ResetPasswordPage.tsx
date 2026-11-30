@@ -22,9 +22,9 @@ export const ResetPasswordPage: React.FC = () => {
         let isMounted = true;
 
         if (!token) {
-            setTokenError('Liên kết khôi phục không hợp lệ hoặc thiếu mã xác thực.');
+            setTokenError('Liên kết đã hết hạn hoặc không hợp lệ. Vui lòng gửi lại yêu cầu mới!');
             setIsVerifyingToken(false);
-            notify('Liên kết khôi phục không hợp lệ.', 'error');
+            notify('Liên kết đã hết hạn hoặc không hợp lệ.', 'error');
             return;
         }
 
@@ -34,14 +34,14 @@ export const ResetPasswordPage: React.FC = () => {
                 if (!isMounted) return;
 
                 if (!res.success) {
-                    setTokenError(res.message || 'Liên kết đặt lại mật khẩu đã hết hạn (quá 15 phút) hoặc không hợp lệ.');
+                    setTokenError(res.message || 'Liên kết đã hết hạn hoặc không hợp lệ. Vui lòng gửi lại yêu cầu mới!');
                     notify(res.message || 'Liên kết đã hết hạn hoặc không hợp lệ.', 'error');
                 } else {
                     setTokenError(null);
                 }
             } catch (err: any) {
                 if (!isMounted) return;
-                const errorMsg = err.message || 'Liên kết đặt lại mật khẩu đã hết hạn (quá 15 phút) hoặc không hợp lệ.';
+                const errorMsg = err.message || 'Liên kết đã hết hạn hoặc không hợp lệ. Vui lòng gửi lại yêu cầu mới!';
                 setTokenError(errorMsg);
                 notify(errorMsg, 'error');
             } finally {

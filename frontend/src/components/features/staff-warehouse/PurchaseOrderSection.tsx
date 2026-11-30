@@ -162,14 +162,14 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                 <td>
                                     <span
                                         className={`${styles.statusBadge} ${
-                                            po.status === 'Approved'
+                                            po.status === 'Approved' || po.status === 'Received'
                                                 ? styles.badgeSuccess
                                                 : po.status === 'Cancelled'
                                                   ? styles.badgeDanger
                                                   : styles.badgeWarning
                                         }`}
                                     >
-                                        {po.status === 'Approved'
+                                        {po.status === 'Approved' || po.status === 'Received'
                                             ? 'Đã duyệt nhập kho'
                                             : po.status === 'Cancelled'
                                               ? 'Đã hủy'
@@ -183,7 +183,7 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                         <strong>{new Date(po.createdAt).toLocaleString('vi-VN')}</strong>
                                         <span>
                                             {po.approvedBy
-                                                ? `Duyệt bởi: ${po.approvedBy}`
+                                                ? `Duyệt bởi: ${/^\d+$/.test(po.approvedBy) ? `Nhân viên #${po.approvedBy}` : po.approvedBy}`
                                                 : po.cancelReason
                                                   ? `Lý do hủy: ${po.cancelReason}`
                                                   : 'Chưa duyệt'}
@@ -199,7 +199,7 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                         >
                                             <Eye size={13} /> Chi tiết & Kiểm nhận
                                         </button>
-                                        {po.status !== 'Approved' && po.status !== 'Cancelled' && (
+                                        {po.status !== 'Approved' && po.status !== 'Received' && po.status !== 'Cancelled' && (
                                             <>
                                                 <button
                                                     type="button"

@@ -19,6 +19,8 @@ namespace AncientBook.Application.Services
         private readonly IAuditLogService _auditLogService;
         private readonly IWorkflowDbContext _workflow;
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<DateTime>> _forgotPasswordRateLimitMap = new();
+
         public AuthService(
             IUserRepository userRepository,
             IPasswordHasher passwordHasher,
@@ -37,13 +39,17 @@ namespace AncientBook.Application.Services
 
         public async Task<ApiResponse<RegisterResponseDto>> RegisterAsync(RegisterRequestDto request)
         {
-            // 1. Kiểm tra Username (bắt buộc duy nhất)
-            if (await _userRepository.ExistsByUsernameAsync(request.Username))
+            // 1. Kiểm tra Username (bắt buộc duy nhất theo BR01 & E2)
+            if (await _userRepository.ExistsByUsernameAsync(request.Username.Trim()))
             {
-                return ApiResponse<RegisterResponseDto>.Fail("Tên đăng nhập đã tồn tại trên hệ thống.");
+                return ApiResponse<RegisterResponseDto>.Fail("Tên đăng nhập đã tồn tại trong hệ thống.");
             }
 
-            // 2. BỎ bước kiểm tra ExistsByEmailAsync ở đây để cho phép trùng Email
+            // 2. Kiểm tra Email (bắt buộc duy nhất theo BR01 & E2)
+            if (await _userRepository.ExistsByEmailAsync(request.Email.Trim().ToLower()))
+            {
+                return ApiResponse<RegisterResponseDto>.Fail("Địa chỉ email này đã được sử dụng.");
+            }
 
             var defaultTierId = await _workflow.Set<MembershipTier>().AsNoTracking()
                 .OrderBy(t => t.DisplayOrder).ThenBy(t => t.MinSpending)
@@ -86,16 +92,18 @@ namespace AncientBook.Application.Services
 
         public async Task<ApiResponse<LoginResponseDto>> LoginAsync(LoginRequestDto request, string? ipAddress = null)
         {
-            var user = await _userRepository.GetByUsernameAsync(request.Username);
+            var identifier = request.Username?.Trim() ?? string.Empty;
+            var user = await _userRepository.GetByUsernameAsync(identifier)
+                       ?? await _userRepository.GetByEmailAsync(identifier);
 
             if (user == null || string.IsNullOrEmpty(user.PasswordHash) || !_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
             {
-                return ApiResponse<LoginResponseDto>.Fail("Tên đăng nhập hoặc mật khẩu không chính xác.");
+                return ApiResponse<LoginResponseDto>.Fail("Tên đăng nhập hoặc mật khẩu không chính xác");
             }
 
             if (!user.IsActive)
             {
-                return ApiResponse<LoginResponseDto>.Fail("Tài khoản đã bị khóa hoặc vô hiệu hóa.");
+                return ApiResponse<LoginResponseDto>.Fail("Tài khoản của bạn hiện đang bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ");
             }
 
             var refreshToken = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
@@ -190,14 +198,32 @@ namespace AncientBook.Application.Services
                 return ApiResponse<bool>.Fail("Tên đăng nhập và Email không được để trống.");
             }
 
-            var user = await _userRepository.GetByUsernameAsync(request.Username);
+            var cleanUsername = request.Username.Trim();
+            var cleanEmail = request.Email.Trim().ToLower();
 
-            if (user == null || !user.Email.Equals(request.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+            // BR05: Giới hạn tối đa 03 yêu cầu khôi phục mật khẩu trong vòng 15 phút cho một cặp Tên đăng nhập/Email
+            var rateKey = $"{cleanUsername.ToLower()}:{cleanEmail}";
+            var now = DateTime.UtcNow;
+            var attempts = _forgotPasswordRateLimitMap.GetOrAdd(rateKey, _ => new List<DateTime>());
+            lock (attempts)
             {
-                return ApiResponse<bool>.Ok(true, "Nếu thông tin chính xác, liên kết đặt lại mật khẩu đã được gửi về email của bạn.");
+                attempts.RemoveAll(t => t < now.AddMinutes(-15));
+                if (attempts.Count >= 3)
+                {
+                    return ApiResponse<bool>.Fail("Bạn đã yêu cầu đặt lại mật khẩu quá số lần cho phép (tối đa 3 lần trong vòng 15 phút). Vui lòng thử lại sau ít phút!");
+                }
+                attempts.Add(now);
             }
 
-            var resetToken = Guid.NewGuid().ToString();
+            var user = await _userRepository.GetByUsernameAsync(cleanUsername);
+
+            // A1: Nếu Tên đăng nhập hoặc Email không tồn tại hoặc không khớp trong CSDL -> Trả về thông báo thành công chung (BR06)
+            if (user == null || !user.Email.Equals(cleanEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                return ApiResponse<bool>.Ok(true, "Liên kết đặt lại mật khẩu đã được gửi về email của bạn. Vui lòng kiểm tra hộp thư!");
+            }
+
+            var resetToken = Guid.NewGuid().ToString("N");
             user.PasswordResetToken = resetToken;
             user.ResetTokenExpires = DateTime.UtcNow.AddMinutes(15);
 
@@ -206,29 +232,29 @@ namespace AncientBook.Application.Services
             try
             {
                 string resetLink = $"http://localhost:5173/reset-password?token={resetToken}";
-                string emailBody = $"Chào {user.FullName},<br>Bạn đã yêu cầu khôi phục mật khẩu. Vui lòng bấm vào liên kết sau để đặt lại mật khẩu (có hiệu lực trong 15 phút): <a href='{resetLink}'>Đặt lại mật khẩu</a>";
+                string emailBody = $"Chào {user.FullName},<br><br>Hệ thống nhận được yêu cầu đặt lại mật khẩu cho tài khoản <b>{user.Username}</b>.<br>Vui lòng bấm vào liên kết sau để đặt lại mật khẩu mới (có hiệu lực trong 15 phút):<br><br><a href='{resetLink}' style='background-color:#0B409C;color:#ffffff;padding:10px 20px;text-decoration:none;border-radius:4px;display:inline-block;'>Đặt lại mật khẩu</a><br><br>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua thư này.";
 
-                await _emailService.SendEmailAsync(user.Email, "Khôi phục mật khẩu hệ thống", emailBody);
+                await _emailService.SendEmailAsync(user.Email, "Khôi phục mật khẩu hệ thống - AncientBook", emailBody);
             }
             catch (Exception)
             {
-                return ApiResponse<bool>.Fail("Lỗi gián đoạn dịch vụ gửi email. Vui lòng thử lại sau.");
+                return ApiResponse<bool>.Fail("Không thể gửi email xác thực lúc này. Vui lòng thử lại sau ít phút!");
             }
 
-            return ApiResponse<bool>.Ok(true, "Liên kết đặt lại mật khẩu đã được gửi về email của bạn. Vui lòng kiểm tra hộp thư.");
+            return ApiResponse<bool>.Ok(true, "Liên kết đặt lại mật khẩu đã được gửi về email của bạn. Vui lòng kiểm tra hộp thư!");
         }
 
-                public async Task<ApiResponse<bool>> VerifyResetTokenAsync(string token)
+        public async Task<ApiResponse<bool>> VerifyResetTokenAsync(string token)
         {
             if (string.IsNullOrWhiteSpace(token))
             {
                 return ApiResponse<bool>.Fail("Mã token không được để trống.");
             }
 
-            var user = await _userRepository.GetByResetTokenAsync(token);
+            var user = await _userRepository.GetByResetTokenAsync(token.Trim());
             if (user == null || user.ResetTokenExpires < DateTime.UtcNow)
             {
-                return ApiResponse<bool>.Fail("Liên kết khôi phục đã hết hạn (quá 15 phút) hoặc không hợp lệ. Vui lòng gửi lại yêu cầu mới.");
+                return ApiResponse<bool>.Fail("Liên kết đã hết hạn hoặc không hợp lệ. Vui lòng gửi lại yêu cầu mới!");
             }
 
             return ApiResponse<bool>.Ok(true, "Token hợp lệ.");
@@ -236,10 +262,10 @@ namespace AncientBook.Application.Services
 
         public async Task<ApiResponse<bool>> ResetPasswordAsync(ResetPasswordRequestDto request, string? ipAddress = null)
         {
-            var user = await _userRepository.GetByResetTokenAsync(request.Token);
+            var user = await _userRepository.GetByResetTokenAsync(request.Token.Trim());
             if (user == null || user.ResetTokenExpires < DateTime.UtcNow)
             {
-                return ApiResponse<bool>.Fail("Liên kết đã hết hạn hoặc không hợp lệ. Vui lòng gửi lại yêu cầu mới.");
+                return ApiResponse<bool>.Fail("Liên kết đã hết hạn hoặc không hợp lệ. Vui lòng gửi lại yêu cầu mới!");
             }
 
             if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
@@ -252,12 +278,20 @@ namespace AncientBook.Application.Services
                 return ApiResponse<bool>.Fail("Mật khẩu xác nhận không trùng khớp.");
             }
 
+            // BR01 & BR04: Mã hóa băm mật khẩu mới và cập nhật
             user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
+
+            // Hậu điều kiện 2 & BR02: Vô hiệu hóa liên kết xác thực vừa dùng (chỉ dùng 1 lần)
             user.PasswordResetToken = null;
             user.ResetTokenExpires = null;
 
+            // Hậu điều kiện 3 & BR03: Thu hồi toàn bộ các phiên đăng nhập cũ trên các thiết bị khác
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryTime = null;
+
             await _userRepository.SaveChangesAsync();
 
+            // Hậu điều kiện 4 & BR06: Ghi Audit Log với giá trị mật khẩu che giấu dạng ***
             await _auditLogService.LogAsync(
                 action: "RESET_PASSWORD",
                 module: "AUTH",
@@ -284,7 +318,7 @@ namespace AncientBook.Application.Services
             user.RefreshToken = null;
             user.RefreshTokenExpiryTime = null;
             await _userRepository.SaveChangesAsync();   
-            return ApiResponse<bool>.Ok(true, "Đăng xuất thành công.");
+            return ApiResponse<bool>.Ok(true, "Đăng xuất thành công!");
         }
     }
 }

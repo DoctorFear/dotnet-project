@@ -164,6 +164,10 @@ export const useEbookReader = (
     useEffect(() => {
         frontendTts.onStateChange = (state) => setTtsState(state);
         frontendTts.onSentenceChange = (sentence) => setActiveSentence(sentence);
+        frontendTts.onError = (msg) => {
+            setActiveSentence(null);
+            showToast(msg);
+        };
         frontendTts.onPageComplete = (finishedPage) => {
             if (readingMode === 'spread') {
                 if (finishedPage + 2 <= totalPages) {
@@ -251,6 +255,40 @@ export const useEbookReader = (
             return;
         }
 
+        const loadUnavailableNotice = async () => {
+            let resolvedTitle = fallbackMeta?.title || '';
+            let resolvedAuthor = fallbackMeta?.author || '';
+
+            if (!resolvedTitle) {
+                try {
+                    const res = await fetch(`/api/Book/${bookId}`);
+                    if (res.ok) {
+                        const bookMeta = await res.json();
+                        resolvedTitle = bookMeta?.title || '';
+                        resolvedAuthor = bookMeta?.author || resolvedAuthor;
+                    }
+                } catch {
+                    // ignore metadata lookup errors
+                }
+            }
+
+            if (!active) return;
+            const finalTitle = resolvedTitle || `Sách #${bookId}`;
+            setBookTitle(finalTitle);
+            setAuthor(resolvedAuthor);
+            const msg = `Ấn bản E-Book của cuốn "${finalTitle}" hiện đang được cập nhật nội dung số hóa trên hệ thống. Vui lòng quay lại sau hoặc liên hệ hỗ trợ nếu bạn cần trợ giúp.`;
+            setPages([
+                {
+                    pageNumber: 1,
+                    chapterTitle: 'Thông báo ấn bản số',
+                    paragraphs: [msg],
+                    rawText: msg,
+                },
+            ]);
+            setToc([{ title: 'Thông báo ấn bản số', pageIndex: 1 }]);
+            setLoadingPages(false);
+        };
+
         ebookReaderService
             .getEditionByBookId(bookId)
             .then(async (data) => {
@@ -310,12 +348,12 @@ export const useEbookReader = (
                     );
                     setLoadingPages(false);
                 } catch {
-                    loadSample(SAMPLE_BOOKS[0]);
+                    void loadUnavailableNotice();
                 }
             })
             .catch(() => {
                 if (active) {
-                    loadSample(SAMPLE_BOOKS[0]);
+                    void loadUnavailableNotice();
                 }
             });
 
@@ -324,21 +362,44 @@ export const useEbookReader = (
         };
     }, [bookId, fallbackMeta?.author, fallbackMeta?.title]);
 
-    const prevSpread = () => {
+    const prevSpread = useCallback(() => {
         if (readingMode === 'spread') {
             if (leftPage > 1) goToPage(leftPage - 2);
         } else {
             if (leftPage > 1) goToPage(leftPage - 1);
         }
-    };
+    }, [readingMode, leftPage, goToPage]);
 
-    const nextSpread = () => {
+    const nextSpread = useCallback(() => {
         if (readingMode === 'spread') {
             if (leftPage + 2 <= totalPages) goToPage(leftPage + 2);
         } else {
             if (leftPage + 1 <= totalPages) goToPage(leftPage + 1);
         }
-    };
+    }, [readingMode, leftPage, totalPages, goToPage]);
+
+    // Phím tắt bàn phím: Mũi tên Trái / Phải để lật trang (Luồng A2)
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+                return;
+            }
+
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                prevSpread();
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                nextSpread();
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [prevSpread, nextSpread]);
 
     // Phát toàn bộ trang hiện tại với đầy đủ 4 URL MP3 (vi/en, female/male)
     const playCurrentSpread = () => {

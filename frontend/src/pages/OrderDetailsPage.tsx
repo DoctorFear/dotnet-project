@@ -10,7 +10,7 @@ import OrderHistoryActions, { OrderHistoryNotes } from '../components/features/o
 import { OrderHistoryItem, OrderPoints, OrderProgress } from '../components/features/order-history/OrderHistoryCard';
 import { orderStatusLabels, purchaseType } from '../utils/orderHistory';
 import { type Order, OrderStatus } from '../types/order';
-import { MoveLeft, Calendar, MapPin, WalletCards } from 'lucide-react';
+import { MoveLeft, Calendar, MapPin, WalletCards, Printer } from 'lucide-react';
 import styles from './OrderDetailPage.module.css';
 
 export const OrderDetailPage: React.FC = () => {
@@ -46,7 +46,39 @@ export const OrderDetailPage: React.FC = () => {
             <Breadcrumb items={[{ label: 'Trang chủ', link: '/' }, { label: 'Lịch sử đơn hàng', link: returnPath }, { label: `Chi tiết đơn hàng #${order.id}` }]} />
             <button type="button" className={styles.backLink} onClick={() => navigate(returnPath)}><MoveLeft size={16} /><span>Trở về danh sách đơn hàng</span></button>
             {/* Header Thông tin tổng quan đơn hàng */}
-            <div className={styles.cardHeaderInfo}><div><h1 className={styles.orderTitle}>Mã đơn hàng: #{order.id}</h1><div className={styles.orderDateMeta}><Calendar size={15} /><span>Ngày đặt: {new Date(order.orderDate).toLocaleString('vi-VN')}</span></div></div><span className={`${styles.badge} ${badge}`}>{orderStatusLabels[order.status]}</span></div>
+            <div className={styles.cardHeaderInfo}>
+                <div>
+                    <h1 className={styles.orderTitle}>Mã đơn hàng: #{order.id}</h1>
+                    <div className={styles.orderDateMeta}>
+                        <Calendar size={15} />
+                        <span>Ngày đặt: {new Date(order.orderDate).toLocaleString('vi-VN')}</span>
+                    </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <button
+                        type="button"
+                        onClick={() => window.print()}
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '6px 12px',
+                            backgroundColor: '#fff',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '6px',
+                            color: '#334155',
+                            fontSize: '13px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                        }}
+                        title="In hoặc lưu hóa đơn điện tử dưới dạng PDF"
+                    >
+                        <Printer size={15} />
+                        <span>In hóa đơn</span>
+                    </button>
+                    <span className={`${styles.badge} ${badge}`}>{orderStatusLabels[order.status]}</span>
+                </div>
+            </div>
             {/* Grid 2 Cột: Danh sách Sản phẩm bên trái, Thông tin giao hàng & Thanh toán bên phải */}
             <div className={styles.detailGrid}>
                 {/* Cột Trái: Danh sách Sản phẩm */}

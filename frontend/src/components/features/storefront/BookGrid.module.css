@@ -41,13 +41,40 @@
 
 .emptyState {
     grid-column: 1 / -1;
-    padding: 40px;
+    padding: 48px 24px;
     text-align: center;
     color: var(--muted, #5b6e99);
     background: var(--white, #ffffff);
     border: 1px solid var(--hairline, #dce6f7);
     border-radius: 8px;
     font-size: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+}
+
+.emptyText {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ink, #071233);
+}
+
+.btnResetEmpty {
+    padding: 8px 18px;
+    background: var(--alice, #F2F7FF);
+    color: var(--egyptian, #0B409C);
+    border: 1px solid var(--hairline, #dce6f7);
+    border-radius: 6px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btnResetEmpty:hover {
+    background: #e2edff;
+    border-color: var(--egyptian, #0B409C);
 }
 
 @media (max-width: 1024px) {

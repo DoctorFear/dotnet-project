@@ -92,7 +92,7 @@ public class AdminUserService : IAdminUserService
 
         // BR05: Ghi nhận Audit Log
         await _auditLogService.LogAsync(
-            action: "CREATE_INTERNAL_USER",
+            action: "CREATE_STAFF_ACCOUNT",
             module: "AUTH",
             entityName: "Users",
             recordId: newUser.Id.ToString(),
@@ -192,7 +192,7 @@ public class AdminUserService : IAdminUserService
             ipAddress: ipAddress
         );
 
-        return ApiResponse<bool>.Ok(true, $"Đã chuyển @{targetUser.Username} sang vai trò: {targetUser.Role}");
+        return ApiResponse<bool>.Ok(true, $"Đã chuyển @{targetUser.Username} sang vai trò {targetUser.Role} thành công!");
     }
 
     public async Task<ApiResponse<bool>> ToggleStatusAsync(int adminId, int targetUserId, ToggleUserStatusRequestDto request, string? ipAddress = null)
@@ -236,7 +236,7 @@ public class AdminUserService : IAdminUserService
 
         await _userRepository.SaveChangesAsync();
 
-        string actionName = request.IsActive ? "UNLOCK_USER" : "LOCK_USER";
+        string actionName = request.IsActive ? "UNLOCK_ACCOUNT" : "LOCK_ACCOUNT";
         string statusText = request.IsActive ? "Mở khóa" : "Khóa";
 
         // BR05: Ghi Audit Log LƯU RÕ RÀNG TRẠNG THÁI CŨ VÀ MỚI

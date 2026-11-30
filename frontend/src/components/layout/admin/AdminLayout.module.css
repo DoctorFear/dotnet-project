@@ -323,8 +323,21 @@
 }
 
 @media (max-width: 900px) {
-    .adminShell {
+    .adminShell,
+    .adminShellChat {
         flex-direction: column;
+        height: auto;
+        min-height: 100vh;
+        overflow: visible;
+    }
+
+    .adminMainChat {
+        height: auto;
+        overflow: visible;
+    }
+
+    .contentBodyChat {
+        overflow: visible;
     }
 
     .adminSidebar {

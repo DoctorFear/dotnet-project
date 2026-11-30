@@ -10,6 +10,7 @@ public static class BookCatalogSeeder
     public static async Task SeedAsync(ApplicationDbContext context)
     {
         await SeedInitialCatalogAsync(context);
+        await RepairBrokenSeedCoversAsync(context);
 
         string[] categoryNames = ["Văn học", "Lịch sử", "Triết học", "Y học", "Tiểu thuyết", "Truyện ngắn", "Trinh thám", "Kinh tế", "Quản trị kinh doanh", "Tâm lý học", "Kỹ năng sống", "Thiếu nhi", "Khoa học", "Ngoại ngữ", "Giáo khoa", "Tiểu sử - Hồi ký"];
         string[] publisherNames = ["NXB Văn Học", "NXB Tri Thức", "NXB Trẻ", "NXB Kim Đồng", "NXB Hội Nhà Văn", "NXB Phụ Nữ Việt Nam", "NXB Giáo Dục Việt Nam", "NXB Tổng Hợp TP.HCM", "NXB Lao Động", "NXB Dân Trí"];
@@ -76,7 +77,7 @@ public static class BookCatalogSeeder
                 Title = sample.Title,
                 Author = sample.Author,
                 PublisherId = publishers[index % publishers.Count].Id,
-                CoverImg = "https://covers.openlibrary.org/b/id/8231856-L.jpg",
+                CoverImg = $"/covers/cover-{(index % 3) + 1}.svg",
                 IsPhysicalAvailable = profile.IsPhysical,
                 PhysicalPrice = profile.IsPhysical ? 65000 + index * 5000 : 0,
                 IsEBookAvailable = profile.IsEBook,
@@ -310,9 +311,9 @@ public static class BookCatalogSeeder
 
             var coverImages = new[]
             {
-                "https://salt.tikicdn.com/ts/product/45/3e/2e/9f992ab2a5436d4f937d9fae16d47b53.jpg",
-                "https://salt.tikicdn.com/ts/product/19/22/e0/aa29986348ef0eeab07ff83f99e3cae6.jpg",
-                "https://nhasachphuongnam.com/images/detailed/181/81yvSg0d7AL._AC_SL1500_.jpg"
+                "/covers/cover-1.svg",
+                "/covers/cover-2.svg",
+                "/covers/cover-3.svg"
             };
 
             for (var index = 0; index < sampleBooks.Count; index++)
@@ -522,5 +523,39 @@ public static class BookCatalogSeeder
 
         sb.Append($"trailer\n<< /Size {offsets.Count} /Root 1 0 R >>\nstartxref\n{xrefOffset}\n%%EOF");
         return System.Text.Encoding.ASCII.GetBytes(sb.ToString());
+    }
+
+    private static async Task RepairBrokenSeedCoversAsync(ApplicationDbContext context)
+    {
+        string[] brokenPrefixes =
+        [
+            "https://salt.tikicdn.com/",
+            "https://nhasachphuongnam.com/",
+            "https://covers.openlibrary.org/",
+            "https://example.com/"
+        ];
+
+        var brokenBooks = await context.Books
+            .Where(b => brokenPrefixes.Any(prefix => b.CoverImg.StartsWith(prefix)))
+            .ToListAsync();
+
+        foreach (var book in brokenBooks)
+        {
+            book.CoverImg = $"/covers/cover-{(book.Id % 3) + 1}.svg";
+        }
+
+        var brokenImages = await context.BookImages
+            .Where(img => brokenPrefixes.Any(prefix => img.ImageUrl.StartsWith(prefix)))
+            .ToListAsync();
+
+        foreach (var img in brokenImages)
+        {
+            img.ImageUrl = $"/covers/cover-{(img.BookId % 3) + 1}.svg";
+        }
+
+        if (brokenBooks.Count > 0 || brokenImages.Count > 0)
+        {
+            await context.SaveChangesAsync();
+        }
     }
 }

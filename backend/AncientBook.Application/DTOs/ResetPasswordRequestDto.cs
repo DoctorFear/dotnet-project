@@ -8,8 +8,7 @@ namespace AncientBook.Application.DTOs.Auth
         public string Token { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Mật khẩu mới không được để trống")]
-        [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$", 
-            ErrorMessage = "Mật khẩu từ 8 ký tự trở lên, gồm chữ hoa, chữ thường, số và tối thiểu 1 ký tự đặc biệt")]
+        [MinLength(6, ErrorMessage = "Mật khẩu mới phải có độ dài tối thiểu từ 6 ký tự trở lên")]
         public string NewPassword { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Xác nhận mật khẩu không được để trống")]

@@ -247,7 +247,11 @@ namespace AncientBook.Infrastructure.Persistence.Repositories
             }
             else if (query.StatusGroup == "completed")
             {
-                dbQuery = dbQuery.Where(o => o.Status == OrderStatus.Completed || o.Status == OrderStatus.Failed);
+                dbQuery = dbQuery.Where(o => o.Status == OrderStatus.Completed);
+            }
+            else if (query.StatusGroup == "failed")
+            {
+                dbQuery = dbQuery.Where(o => o.Status == OrderStatus.Failed);
             }
             else if (query.StatusGroup == "returns")
             {

@@ -12,7 +12,8 @@ import { ChatImageLightbox } from './ChatImageLightbox';
 import styles from './CustomerChatWidget.module.css';
 
 export const CustomerChatWidget: React.FC = () => {
-    const { isLoggedIn } = useUser();
+    const { isLoggedIn, user } = useUser();
+    const isMember = isLoggedIn && user?.role === 'Member';
     const location = useLocation();
 
     // Ẩn widget ở các trang Admin / Staff / Shipper / Reader
@@ -50,7 +51,7 @@ export const CustomerChatWidget: React.FC = () => {
 
     // Tải thông tin phiên chat của khách hàng
     const loadSession = useCallback(async () => {
-        if (!isLoggedIn) return;
+        if (!isMember) return;
         try {
             const data = await chatService.getMySession();
             setSession(data);
@@ -64,22 +65,23 @@ export const CustomerChatWidget: React.FC = () => {
         } catch (err) {
             console.warn('[LiveChat] Không thể tải phiên chat khách hàng:', err);
         }
-    }, [isLoggedIn]);
+    }, [isMember]);
 
-    // Khởi tạo và đồng bộ khi user đăng nhập
+    // Khởi tạo và đồng bộ khi user đăng nhập với vai trò Member
     useEffect(() => {
-        if (isLoggedIn) {
+        if (isMember) {
             loadSession();
         } else {
             setSession(null);
             setTimeline([]);
             setUnreadCount(0);
+            void chatHubService.stop();
         }
-    }, [isLoggedIn, loadSession]);
+    }, [isMember, loadSession]);
 
     // Lắng nghe SignalR các sự kiện phòng chat
     useEffect(() => {
-        if (!isLoggedIn || !session?.id) return;
+        if (!isMember || !session?.id) return;
 
         const unsubscribeReceive = chatHubService.onReceiveMessage((message: ChatMessageDto) => {
             if (message.chatSessionId === session.id) {

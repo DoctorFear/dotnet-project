@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
+import BookCover from '../../common/BookCover';
 import type { LibraryBook } from '../../../types/library';
 import styles from './RenewRentalModal.module.css';
 
@@ -142,9 +143,9 @@ export const RenewRentalModal: React.FC<RenewRentalModalProps> = ({
 
                 <div className={styles.body}>
                     <div className={styles.bookPreview}>
-                        <img
+                        <BookCover
                             src={book.coverImg}
-                            alt={book.title}
+                            title={book.title}
                             className={styles.cover}
                         />
                         <div className={styles.bookMeta}>

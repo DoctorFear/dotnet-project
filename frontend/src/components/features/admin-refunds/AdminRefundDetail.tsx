@@ -85,7 +85,13 @@ export const AdminRefundDetail: React.FC<Props> = ({ detail, onBack, onApprove }
                         <Truck size={20} className={styles.infoIconOrange} />
                         <div>
                             <p className={styles.infoLabelOrange}>Phương thức gửi hàng lại</p>
-                            <p className={styles.infoValueOrange}>{detail.shippingMethod}</p>
+                            <p className={styles.infoValueOrange}>
+                                {detail.shippingMethod === 'pickup'
+                                    ? 'Shipper đến thu hồi tận nơi'
+                                    : detail.shippingMethod === 'dropoff'
+                                    ? 'Khách tự gửi qua bưu cục / mang đến cửa hàng'
+                                    : detail.shippingMethod}
+                            </p>
                         </div>
                     </div>
                 </div>

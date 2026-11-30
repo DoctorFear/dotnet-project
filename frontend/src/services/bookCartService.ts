@@ -1,5 +1,6 @@
 import type { BookPurchaseSelection, PurchasableBook } from '../types/bookPurchase';
 import { requestApi } from './apiClient';
+import { checkLibraryBookAccess } from './libraryService';
 
 // Lấy danh tính đăng nhập để gửi đúng hợp đồng API giỏ hàng
 const getCurrentUserId = () => {
@@ -16,11 +17,26 @@ const getCurrentUserId = () => {
 };
 
 // Thêm sách vào giỏ hàng hỗ trợ cả 3 hình thức: Sách giấy (1), Thuê đọc (2), Mua E-Book (3)
-export const addBookToCart = (book: PurchasableBook, selection: BookPurchaseSelection) => {
+export const addBookToCart = async (book: PurchasableBook, selection: BookPurchaseSelection) => {
     if (selection.format === 'ebook' && (!book.isEBookAvailable || !book.hasPublishedEbook)) throw new Error('Sách chưa có ấn bản E-Book đã xuất bản.');
     if (selection.format === 'physical' && !book.isPhysicalAvailable) throw new Error('Sách không có phiên bản vật lý.');
     if (selection.format === 'rental' && (!book.isRentalAvailable || !book.isEBookAvailable || !book.hasPublishedEbook)) throw new Error('Sách chưa có ấn bản E-Book để thuê đọc.');
     if (selection.format === 'physical' && (book.stockCount ?? 0) < selection.quantity) throw new Error('Số lượng sách tồn kho không đủ.');
+
+    // Kiểm tra quyền sở hữu E-Book vĩnh viễn (BR01)
+    if (selection.format === 'ebook') {
+        try {
+            const access = await checkLibraryBookAccess(book.id);
+            if (access.hasAccess && access.accessType === 'owned') {
+                throw new Error('Bạn đã sở hữu ấn bản E-Book này trong Tủ sách cá nhân!');
+            }
+        } catch (e) {
+            if (e instanceof Error && e.message.includes('Tủ sách cá nhân')) {
+                throw e;
+            }
+        }
+    }
+
     return requestApi<{ message: string }>('/cart/items', {
         method: 'POST',
         body: JSON.stringify({

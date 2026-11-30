@@ -139,7 +139,7 @@ public class UserService : IUserService
             }).ToList() ?? new List<AddressDto>()
         };
 
-        return ApiResponse<UserProfileResponseDto>.Ok(response, "Cập nhật hồ sơ thành công!");
+        return ApiResponse<UserProfileResponseDto>.Ok(response, "Cập nhật thông tin thành công!");
     }
 
     public async Task<ApiResponse<bool>> ChangePasswordAsync(int userId, ChangePasswordRequestDto request, string? ipAddress = null)
@@ -167,14 +167,15 @@ public class UserService : IUserService
         if (!_passwordHasher.VerifyPassword(request.CurrentPassword, user.PasswordHash))
             return ApiResponse<bool>.Fail("Mật khẩu hiện tại không chính xác.");
 
-        // E4: Mật khẩu mới >= 6 ký tự và khác mật khẩu cũ
-        if (request.NewPassword.Length < 6)
-            return ApiResponse<bool>.Fail("Mật khẩu mới phải từ 6 ký tự trở lên.");
+        // E4: Mật khẩu mới từ 8 ký tự trở lên, gồm chữ hoa, chữ thường, số, ký tự đặc biệt và khác mật khẩu cũ
+        if (!Regex.IsMatch(request.NewPassword, @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$"))
+            return ApiResponse<bool>.Fail("Mật khẩu mới từ 8 ký tự trở lên, gồm chữ hoa, chữ thường, số và tối thiểu 1 ký tự đặc biệt.");
 
         if (request.NewPassword == request.CurrentPassword)
             return ApiResponse<bool>.Fail("Mật khẩu mới phải khác mật khẩu hiện tại.");
 
         user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
+        user.TokenVersion++;
         await _userRepository.SaveChangesAsync();
 
         await _auditLogService.LogAsync(

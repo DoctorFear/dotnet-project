@@ -61,8 +61,10 @@ export const App: React.FC = () => {
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                     <Route path="/reset-password" element={<ResetPasswordPage />} />
-                    <Route element={<ProtectedRoute allowedRoles={['Member', 'Staff', 'Admin']} />}>
+                    <Route element={<ProtectedRoute allowedRoles={['Member', 'Staff']} />}>
                         <Route path="/reader/:bookId" element={<EbookReaderPage />} />
+                        <Route path="/order-tracking" element={<OrderTrackingPage />} />
+                        <Route path="/order-tracking/:orderId" element={<OrderTrackingPage />} />
                     </Route>
 
                     {/* Admin-only domain root redirects straight to /login */}
@@ -77,8 +79,6 @@ export const App: React.FC = () => {
                             <Route path="/books/:id" element={<BookDetailPage />} />
                             <Route path="/register" element={<RegisterPage />} />
                             <Route path="/cart" element={<CartPage />} />
-                            <Route path="/order-tracking" element={<OrderTrackingPage />} />
-                            <Route path="/order-tracking/:orderId" element={<OrderTrackingPage />} />
 
                             <Route element={<ProtectedRoute allowedRoles={['Member']} />}>
                                 <Route path="/wishlist" element={<WishListPage />} />

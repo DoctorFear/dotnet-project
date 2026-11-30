@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import styles from './Header.module.css';
 import Badge from '../common/Badge';
 import { useUser } from '../../context/UserContext';
 import { useAuthAction } from '../../hooks/useAuthAction';
+import { LogoutConfirmModal } from '../common/LogoutConfirmModal';
 import { Search, Heart, ShoppingBag, User } from 'lucide-react';
 import { getCart } from '../../services/bookCartService';
 
@@ -37,8 +38,12 @@ export const Header: React.FC<HeaderProps> = ({
     className = '',
 }) => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { isLoggedIn, user } = useUser();
-    const { handleLogout } = useAuthAction();
+    const isAuthRoute = ['/login', '/register', '/forgot-password', '/reset-password'].includes(location.pathname);
+    const showAuthenticated = isLoggedIn && !isAuthRoute;
+    const { isLoading: isLoggingOut, handleLogout } = useAuthAction();
+    const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
     const [searchKeyword, setSearchKeyword] = useState(initialSearch);
     const [userMenuOpen, setUserMenuOpen] = useState(false);
     const userMenuRef = useRef<HTMLDivElement>(null);
@@ -80,7 +85,10 @@ export const Header: React.FC<HeaderProps> = ({
     }, [isLoggedIn, passedCartCount]);
 
     const fetchCartCount = async () => {
-        if (!isLoggedIn) return;
+        if (!showAuthenticated || user?.role !== 'Member') {
+            setCartCount(0);
+            return;
+        }
         try {
             const data = await getCart();
             setCartCount(data.items.length);
@@ -91,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
 
     useEffect(() => {
         fetchCartCount();
-    }, [isLoggedIn]);
+    }, [showAuthenticated]);
 
     const handleSearchTrigger = () => {
         onSearch?.(searchKeyword.trim());
@@ -162,11 +170,11 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
 
                 <div className={styles.navActions}>
-                    {isLoggedIn && user?.role === 'Member' && <>
+                    {showAuthenticated && user?.role === 'Member' && <>
                     <span className={styles.navActionLink} title="Sách yêu thích" onClick={handleWishlistClick} style={{ cursor: 'pointer' }}>
                         <Heart />
                         <span>Yêu thích</span>
-                        {isLoggedIn && <Badge count={wishlistCount} variant="count" />}
+                        {showAuthenticated && <Badge count={wishlistCount} variant="count" />}
                     </span>
 
                     <span className={styles.navActionLink} title="Giỏ hàng" onClick={handleCartClick} style={{ cursor: 'pointer' }}>
@@ -186,14 +194,14 @@ export const Header: React.FC<HeaderProps> = ({
                         >
                             <img
                                 src={
-                                    user?.avatarUrl ||
+                                    (showAuthenticated && user?.avatarUrl) ||
                                     'https://media.istockphoto.com/id/2149922267/vector/user-icon.jpg?s=612x612&w=0&k=20&c=i6jYPfB1pWjK8pll6YRxAK9fgBmf65-w5wbKH9R1dyQ='
                                 }
                                 className={styles.userAvatarTiny}
                                 alt="Avatar"
                             />
                             <span className={styles.userNameText}>
-                                {isLoggedIn ? user?.fullName || user?.username : 'Tài khoản'}
+                                {showAuthenticated ? user?.fullName || user?.username : 'Tài khoản'}
                             </span>
                             <User />
                         </button>
@@ -203,7 +211,7 @@ export const Header: React.FC<HeaderProps> = ({
                             className={`${styles.userDropdownMenu} ${userMenuOpen ? styles.userDropdownMenuOpen : ''}`}
                             onClick={() => setUserMenuOpen(false)}
                         >
-                            {isLoggedIn ? (
+                            {showAuthenticated ? (
                                 <>
                                     {user?.role === 'Admin' && <li className={styles.dropdownItemLink} onClick={() => navigate('/admin/reports')}>Thống kê & Báo cáo</li>}
                                     {(user?.role === 'Admin' || user?.role === 'Staff') && (
@@ -222,7 +230,15 @@ export const Header: React.FC<HeaderProps> = ({
                                         <li className={styles.dropdownItemLink} onClick={() => navigate('/my-reviews')}>Đánh giá của tôi</li>
                                     </>}
                                     {user?.role === 'Shipper' && <li className={styles.dropdownItemLink} onClick={() => navigate('/shipper/orders')}>Đơn hàng được phân công</li>}
-                                    <li className={styles.dropdownItemLinkDanger} onClick={handleLogout}>Đăng xuất tài khoản</li>
+                                    <li 
+                                        className={styles.dropdownItemLinkDanger} 
+                                        onClick={() => {
+                                            setUserMenuOpen(false);
+                                            setIsLogoutModalOpen(true);
+                                        }}
+                                    >
+                                        Đăng xuất tài khoản
+                                    </li>
                                 </>
                             ) : (
                                 <>
@@ -234,6 +250,16 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                 </div>
             </div>
+
+            <LogoutConfirmModal
+                isOpen={isLogoutModalOpen}
+                isLoading={isLoggingOut}
+                onClose={() => setIsLogoutModalOpen(false)}
+                onConfirm={async () => {
+                    await handleLogout();
+                    setIsLogoutModalOpen(false);
+                }}
+            />
         </header>
     );
 };

@@ -83,9 +83,13 @@ namespace AncientBook.Application.Services
             }
 
             var previousStatus = order.Status;
+            var wasPaid = order.IsPaid;
             order.Status = OrderStatus.Failed;
             order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
             order.UpdatedBy = userId.ToString();
+
+            var restockedItems = new List<object>();
+            int restockedCount = 0;
 
             // Hoàn sản phẩm
             if (previousStatus == OrderStatus.Pending || previousStatus == OrderStatus.Confirmed)
@@ -99,6 +103,8 @@ namespace AncientBook.Application.Services
                             if (item.PurchaseType == PurchaseType.Physical)
                             {
                                 await _inventoryRepository.IncreaseStockAsync(item.BookId, item.Quantity);
+                                restockedCount += item.Quantity;
+                                restockedItems.Add(new { item.BookId, item.Quantity });
                                 _logger.LogInformation("Đã hoàn lại {Quantity} sản phẩm cho sách ID {BookId} do hủy đơn hàng #{OrderId}", item.Quantity, item.BookId, order.Id);
                             }
                         }
@@ -120,6 +126,13 @@ namespace AncientBook.Application.Services
             {
                 _logger.LogInformation("Đơn hàng #{OrderId} CHƯA thanh toán, bỏ qua bước hoàn tiền MoMo.", orderId);
             }
+
+            WorkflowSupport.Audit(_workflow, "OrderCancelled", "Order", orderId,
+                new { Status = previousStatus, IsPaid = wasPaid },
+                new { order.Status, order.IsPaid, RestockedItems = restockedItems },
+                userId,
+                $"Khách hàng #{userId} hủy đơn #{orderId}; hoàn kho {restockedCount} cuốn.");
+            await _workflow.SaveChangesAsync();
 
             await _orderRepository.UpdateAsync(order);
             await transaction.CommitAsync();
@@ -204,7 +217,7 @@ namespace AncientBook.Application.Services
             {
                 throw new ArgumentException("Loại đơn hàng không hợp lệ.");
             }
-            if (!string.IsNullOrEmpty(query.StatusGroup) && !new[] { "all", "preparing", "shipping", "completed", "returns" }.Contains(query.StatusGroup))
+            if (!string.IsNullOrEmpty(query.StatusGroup) && !new[] { "all", "preparing", "shipping", "completed", "failed", "returns" }.Contains(query.StatusGroup))
             {
                 throw new ArgumentException("Nhóm trạng thái đơn hàng không hợp lệ.");
             }

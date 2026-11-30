@@ -16,10 +16,29 @@ namespace AncientBook.Infrastructure.Persistence
             await FailureReasonSeeder.SeedAsync(context);
             await BookCatalogSeeder.SeedAsync(context);
 
+            int? bronzeTierId = await context.MembershipTiers
+                .Where(t => t.TierName == "Đồng")
+                .Select(t => (int?)t.Id)
+                .FirstOrDefaultAsync();
+
             // ==================== 2. SEED TÀI KHOẢN USERS ====================
 
             if (await context.Users.AnyAsync())
             {
+                if (bronzeTierId.HasValue)
+                {
+                    var membersWithoutTier = await context.Users
+                        .Where(u => u.Role == UserRole.Member && u.MembershipTierId == null)
+                        .ToListAsync();
+                    if (membersWithoutTier.Count > 0)
+                    {
+                        foreach (var m in membersWithoutTier)
+                        {
+                            m.MembershipTierId = bronzeTierId.Value;
+                        }
+                        await context.SaveChangesAsync();
+                    }
+                }
                 await InventorySeeder.SeedAsync(context);
                 return;
             }
@@ -241,6 +260,7 @@ namespace AncientBook.Infrastructure.Persistence
                     IsSuperAdmin = false,
                     IsActive = true,
                     TokenVersion = 1,
+                    MembershipTierId = bronzeTierId,
                     FPoints = 150
                 },
                 new User
@@ -254,6 +274,7 @@ namespace AncientBook.Infrastructure.Persistence
                     IsSuperAdmin = false,
                     IsActive = true,
                     TokenVersion = 1,
+                    MembershipTierId = bronzeTierId,
                     FPoints = 80
                 },
                 new User
@@ -267,6 +288,7 @@ namespace AncientBook.Infrastructure.Persistence
                     IsSuperAdmin = false,
                     IsActive = true,
                     TokenVersion = 1,
+                    MembershipTierId = bronzeTierId,
                     FPoints = 200
                 },
                 new User
@@ -280,6 +302,7 @@ namespace AncientBook.Infrastructure.Persistence
                     IsSuperAdmin = false,
                     IsActive = true,
                     TokenVersion = 1,
+                    MembershipTierId = bronzeTierId,
                     FPoints = 350
                 },
                 new User
@@ -293,6 +316,7 @@ namespace AncientBook.Infrastructure.Persistence
                     IsSuperAdmin = false,
                     IsActive = true,
                     TokenVersion = 1,
+                    MembershipTierId = bronzeTierId,
                     FPoints = 50
                 }
             };

@@ -2,17 +2,31 @@ import React from 'react';
 import { useSystemSettingsController } from '../../../hooks/useSystemSettingsController';
 import ToastNotification from '../../common/ToastNotification';
 import ConfirmDialog from '../../common/ConfirmDialog';
-import { RotateCcw, Save, AlertTriangle, Award, TrendingUp } from 'lucide-react';
+import { RotateCcw, Save, AlertTriangle, Award, TrendingUp, X } from 'lucide-react';
 import styles from './AdminSettingsManagement.module.css';
 
 const percentOptions = Array.from({ length: 101 }, (_, index) => index);
+
 export const AdminSettingsManagement: React.FC = () => {
     const controller = useSystemSettingsController();
     if (controller.error) return <p role="alert">{controller.error}</p>;
     if (!controller.settings) return <p>Đang tải cài đặt...</p>;
+
     const isInputDisabled = controller.isReadOnly || controller.isBusy;
-    const { lowStockThreshold, pointRateBronze: bronzeRate, pointRateSilver: silverRate, pointRateGold: goldRate, maxPointsPerOrder: maxPoints, maxReturnDays, memberUpgradeSpendingBronze: bronzeUpgradeSpending, memberUpgradeSpendingSilver: silverUpgradeSpending, memberUpgradeSpendingGold: goldUpgradeSpending } = controller.settings;
+    const {
+        lowStockThreshold,
+        pointRateBronze: bronzeRate,
+        pointRateSilver: silverRate,
+        pointRateGold: goldRate,
+        maxPointsPerOrder: maxPoints,
+        maxReturnDays,
+        memberUpgradeSpendingBronze: bronzeUpgradeSpending,
+        memberUpgradeSpendingSilver: silverUpgradeSpending,
+        memberUpgradeSpendingGold: goldUpgradeSpending
+    } = controller.settings;
+    const { fieldErrors } = controller;
     const notification = <ToastNotification toasts={controller.notifications.toasts} onClose={controller.notifications.dismissToast} />;
+
     return (
         <div className={styles.settingsContainer}>
             {controller.isReadOnly && (
@@ -40,7 +54,7 @@ export const AdminSettingsManagement: React.FC = () => {
                                     disabled={isInputDisabled}
                                     id="lowStockThreshold"
                                     type="number"
-                                    className={styles.inputControl}
+                                    className={`${styles.inputControl} ${fieldErrors.lowStockThreshold ? styles.inputError : ''}`}
                                     value={lowStockThreshold}
                                     min={1}
                                     max={100}
@@ -48,6 +62,9 @@ export const AdminSettingsManagement: React.FC = () => {
                                 />
                                 <span className={styles.unitText}>Cuốn</span>
                             </div>
+                            {fieldErrors.lowStockThreshold && (
+                                <span className={styles.errorMessage} role="alert">{fieldErrors.lowStockThreshold}</span>
+                            )}
                         </div>
 
                         <div className={styles.settingGroup}>
@@ -62,13 +79,16 @@ export const AdminSettingsManagement: React.FC = () => {
                                     disabled={isInputDisabled}
                                     id="maxReturnDays"
                                     type="number"
-                                    className={styles.inputControl}
+                                    className={`${styles.inputControl} ${fieldErrors.maxReturnDays ? styles.inputError : ''}`}
                                     value={maxReturnDays}
                                     min={1}
                                     onChange={(e) => controller.change('maxReturnDays', Number(e.target.value))}
                                 />
                                 <span className={styles.unitText}>Ngày</span>
                             </div>
+                            {fieldErrors.maxReturnDays && (
+                                <span className={styles.errorMessage} role="alert">{fieldErrors.maxReturnDays}</span>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -93,7 +113,7 @@ export const AdminSettingsManagement: React.FC = () => {
                                 <select
                                     disabled={isInputDisabled}
                                     id="bronzeRate"
-                                    className={styles.selectControl}
+                                    className={`${styles.selectControl} ${fieldErrors.pointRateBronze ? styles.inputError : ''}`}
                                     value={bronzeRate}
                                     onChange={(e) => controller.change('pointRateBronze', Number(e.target.value))}
                                 >
@@ -103,6 +123,9 @@ export const AdminSettingsManagement: React.FC = () => {
                                 </select>
                                 <span className={styles.unitText}>%</span>
                             </div>
+                            {fieldErrors.pointRateBronze && (
+                                <span className={styles.errorMessage} role="alert">{fieldErrors.pointRateBronze}</span>
+                            )}
                         </div>
 
                         <div className={styles.settingGroup}>
@@ -116,7 +139,7 @@ export const AdminSettingsManagement: React.FC = () => {
                                 <select
                                     disabled={isInputDisabled}
                                     id="silverRate"
-                                    className={styles.selectControl}
+                                    className={`${styles.selectControl} ${fieldErrors.pointRateSilver ? styles.inputError : ''}`}
                                     value={silverRate}
                                     onChange={(e) => controller.change('pointRateSilver', Number(e.target.value))}
                                 >
@@ -126,6 +149,9 @@ export const AdminSettingsManagement: React.FC = () => {
                                 </select>
                                 <span className={styles.unitText}>%</span>
                             </div>
+                            {fieldErrors.pointRateSilver && (
+                                <span className={styles.errorMessage} role="alert">{fieldErrors.pointRateSilver}</span>
+                            )}
                         </div>
 
                         <div className={styles.settingGroup}>
@@ -139,7 +165,7 @@ export const AdminSettingsManagement: React.FC = () => {
                                 <select
                                     disabled={isInputDisabled}
                                     id="goldRate"
-                                    className={styles.selectControl}
+                                    className={`${styles.selectControl} ${fieldErrors.pointRateGold ? styles.inputError : ''}`}
                                     value={goldRate}
                                     onChange={(e) => controller.change('pointRateGold', Number(e.target.value))}
                                 >
@@ -149,6 +175,9 @@ export const AdminSettingsManagement: React.FC = () => {
                                 </select>
                                 <span className={styles.unitText}>%</span>
                             </div>
+                            {fieldErrors.pointRateGold && (
+                                <span className={styles.errorMessage} role="alert">{fieldErrors.pointRateGold}</span>
+                            )}
                         </div>
 
                         <div className={styles.settingGroup}>
@@ -163,7 +192,7 @@ export const AdminSettingsManagement: React.FC = () => {
                                     disabled={isInputDisabled}
                                     id="maxPoints"
                                     type="number"
-                                    className={styles.inputControl}
+                                    className={`${styles.inputControl} ${fieldErrors.maxPointsPerOrder ? styles.inputError : ''}`}
                                     value={maxPoints}
                                     min={0}
                                     max={1000}
@@ -171,6 +200,9 @@ export const AdminSettingsManagement: React.FC = () => {
                                 />
                                 <span className={styles.unitText}>F-Point</span>
                             </div>
+                            {fieldErrors.maxPointsPerOrder && (
+                                <span className={styles.errorMessage} role="alert">{fieldErrors.maxPointsPerOrder}</span>
+                            )}
                         </div>
                     </div>
 
@@ -192,13 +224,16 @@ export const AdminSettingsManagement: React.FC = () => {
                                         disabled={isInputDisabled}
                                         id="bronzeUpgradeSpending"
                                         type="number"
-                                        className={styles.inputControl}
+                                        className={`${styles.inputControl} ${fieldErrors.memberUpgradeSpendingBronze ? styles.inputError : ''}`}
                                         value={bronzeUpgradeSpending}
                                         min={0}
                                         onChange={(e) => controller.change('memberUpgradeSpendingBronze', Number(e.target.value))}
                                     />
                                     <span className={styles.unitText}>VNĐ</span>
                                 </div>
+                                {fieldErrors.memberUpgradeSpendingBronze && (
+                                    <span className={styles.errorMessage} role="alert">{fieldErrors.memberUpgradeSpendingBronze}</span>
+                                )}
                             </div>
 
                             <div className={styles.settingGroup}>
@@ -213,13 +248,16 @@ export const AdminSettingsManagement: React.FC = () => {
                                         disabled={isInputDisabled}
                                         id="silverUpgradeSpending"
                                         type="number"
-                                        className={styles.inputControl}
+                                        className={`${styles.inputControl} ${fieldErrors.memberUpgradeSpendingSilver ? styles.inputError : ''}`}
                                         value={silverUpgradeSpending}
                                         min={0}
                                         onChange={(e) => controller.change('memberUpgradeSpendingSilver', Number(e.target.value))}
                                     />
                                     <span className={styles.unitText}>VNĐ</span>
                                 </div>
+                                {fieldErrors.memberUpgradeSpendingSilver && (
+                                    <span className={styles.errorMessage} role="alert">{fieldErrors.memberUpgradeSpendingSilver}</span>
+                                )}
                             </div>
 
                             <div className={styles.settingGroup}>
@@ -234,13 +272,16 @@ export const AdminSettingsManagement: React.FC = () => {
                                         disabled={isInputDisabled}
                                         id="goldUpgradeSpending"
                                         type="number"
-                                        className={styles.inputControl}
+                                        className={`${styles.inputControl} ${fieldErrors.memberUpgradeSpendingGold ? styles.inputError : ''}`}
                                         value={goldUpgradeSpending}
                                         min={0}
                                         onChange={(e) => controller.change('memberUpgradeSpendingGold', Number(e.target.value))}
                                     />
                                     <span className={styles.unitText}>VNĐ</span>
                                 </div>
+                                {fieldErrors.memberUpgradeSpendingGold && (
+                                    <span className={styles.errorMessage} role="alert">{fieldErrors.memberUpgradeSpendingGold}</span>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -259,6 +300,14 @@ export const AdminSettingsManagement: React.FC = () => {
                         </button>
                         <button
                             type="button"
+                            className={styles.btnSecondary}
+                            disabled={controller.isBusy}
+                            onClick={controller.cancel}
+                        >
+                            <X size={16} /> Hủy bỏ
+                        </button>
+                        <button
+                            type="button"
                             className={styles.btnPrimary}
                             disabled={controller.isBusy}
                             onClick={() => void controller.save()}
@@ -273,7 +322,7 @@ export const AdminSettingsManagement: React.FC = () => {
             {!controller.isReadOnly && controller.restoreOpen && (
                 <ConfirmDialog
                     title="Khôi phục cài đặt mặc định?"
-                    message="Thao tác này thay thế các cấu hình hiện tại trong database."
+                    message="Hành động này sẽ đặt lại toàn bộ 5 tham số về giá trị xuất xưởng. Bạn có chắc chắn muốn thực hiện?"
                     busy={controller.isBusy}
                     onClose={() => controller.setRestoreOpen(false)}
                     onConfirm={() => void controller.restore()}

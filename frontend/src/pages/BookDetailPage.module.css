@@ -296,3 +296,44 @@
 .writeReviewButton:hover {
     background: var(--catalina, #0d226b);
 }
+
+.notFoundBox {
+    background: var(--white, #ffffff);
+    border: 1px solid var(--hairline, #dce6f7);
+    border-radius: 12px;
+    padding: 60px 24px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    max-width: 600px;
+    margin: 40px auto;
+    box-shadow: 0 4px 16px -4px rgba(7, 18, 51, 0.04);
+}
+
+.notFoundTitle {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink, #071233);
+    margin: 0;
+}
+
+.notFoundBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 24px;
+    background: var(--egyptian, #0B409C);
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.notFoundBtn:hover {
+    background: var(--catalina, #0D226B);
+}

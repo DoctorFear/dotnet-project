@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using AncientBook.Application.DTOs;
 using AncientBook.Application.Interfaces;
@@ -15,8 +16,8 @@ namespace AncientBook.Application.Services
         Task<PurchaseOrderDto?> GetPurchaseOrderByIdAsync(int id);
         Task<PurchaseOrderDto> CreatePurchaseOrderAsync(CreatePurchaseOrderDto dto, string? createdBy = null);
         Task<bool> UpdatePurchaseOrderAsync(int id, UpdatePurchaseOrderDto dto, string? updatedBy = null);
-        Task<PurchaseOrderDto> ApprovePurchaseOrderAsync(int id, ApprovePurchaseOrderDto? dto, string approvedBy);
-        Task<bool> CancelPurchaseOrderAsync(int id, string cancelReason, string? cancelledBy = null);
+        Task<PurchaseOrderDto> ApprovePurchaseOrderAsync(int id, ApprovePurchaseOrderDto? dto, string approvedBy, int? approvedByUserId = null);
+        Task<bool> CancelPurchaseOrderAsync(int id, string cancelReason, string? cancelledBy = null, int? cancelledByUserId = null);
     }
 
     public class PurchaseOrderService : IPurchaseOrderService
@@ -27,6 +28,7 @@ namespace AncientBook.Application.Services
         private readonly IStockMovementRepository _stockMovementRepository;
         private readonly IStockAlertRepository _stockAlertRepository;
         private readonly IBookRepository _bookRepository;
+        private readonly IAuditLogRepository _auditLogRepository;
 
         public PurchaseOrderService(
             IPurchaseOrderRepository purchaseOrderRepository,
@@ -34,7 +36,8 @@ namespace AncientBook.Application.Services
             IInventoryRepository inventoryRepository,
             IStockMovementRepository stockMovementRepository,
             IStockAlertRepository stockAlertRepository,
-            IBookRepository bookRepository)
+            IBookRepository bookRepository,
+            IAuditLogRepository auditLogRepository)
         {
             _purchaseOrderRepository = purchaseOrderRepository;
             _supplierRepository = supplierRepository;
@@ -42,6 +45,7 @@ namespace AncientBook.Application.Services
             _stockMovementRepository = stockMovementRepository;
             _stockAlertRepository = stockAlertRepository;
             _bookRepository = bookRepository;
+            _auditLogRepository = auditLogRepository;
         }
 
         public async Task<List<PurchaseOrderDto>> GetAllPurchaseOrdersAsync(string? status = null, int? supplierId = null, string? searchKeyword = null)
@@ -170,7 +174,7 @@ namespace AncientBook.Application.Services
         /// - Ghi vết lịch sử StockMovements với StockBefore, StockAfter
         /// - Tự động giải quyết StockAlert nếu tồn mới vượt ngưỡng tối thiểu
         /// </summary>
-        public async Task<PurchaseOrderDto> ApprovePurchaseOrderAsync(int id, ApprovePurchaseOrderDto? dto, string approvedBy)
+        public async Task<PurchaseOrderDto> ApprovePurchaseOrderAsync(int id, ApprovePurchaseOrderDto? dto, string approvedBy, int? approvedByUserId = null)
         {
             var po = await _purchaseOrderRepository.GetByIdAsync(id);
             if (po == null)
@@ -178,7 +182,8 @@ namespace AncientBook.Application.Services
                 throw new KeyNotFoundException("Không tìm thấy phiếu nhập kho.");
             }
 
-            if (string.Equals(po.Status, "Approved", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(po.Status, "Approved", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(po.Status, "Received", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException("Phiếu nhập kho này đã được duyệt trước đó.");
             }
@@ -267,6 +272,7 @@ namespace AncientBook.Application.Services
                         : $"{po.Notes} | Duyệt: {dto.Notes.Trim()}";
                 }
 
+                var oldStatus = po.Status;
                 po.Status = "Approved";
                 po.ApprovedBy = approvedBy;
                 po.ApprovedAt = TimeZoneHelper.GetVietnamTime();
@@ -274,6 +280,25 @@ namespace AncientBook.Application.Services
                 po.TotalAmount = po.Items.Sum(i => i.ReceivedQuantity * i.UnitPrice);
 
                 _purchaseOrderRepository.Update(po);
+
+                await _auditLogRepository.AddAsync(new AuditLog
+                {
+                    UserId = approvedByUserId,
+                    Action = "PurchaseOrderApproved",
+                    Module = "Warehouse",
+                    EntityName = "PurchaseOrder",
+                    RecordId = po.Id.ToString(),
+                    OldValues = JsonSerializer.Serialize(new { Status = oldStatus }),
+                    NewValues = JsonSerializer.Serialize(new
+                    {
+                        Status = po.Status,
+                        po.TotalAmount,
+                        Items = movements.Select(m => new { m.BookId, m.QuantityChange, m.StockBefore, m.StockAfter })
+                    }),
+                    Details = $"Duyệt phiếu nhập kho {po.Code} ({approvedBy}); tăng tồn {movements.Sum(m => m.QuantityChange)} cuốn.",
+                    Timestamp = TimeZoneHelper.GetVietnamTime()
+                });
+
                 await _purchaseOrderRepository.SaveChangesAsync();
             });
 
@@ -281,7 +306,7 @@ namespace AncientBook.Application.Services
             return MapToDto(updated ?? po);
         }
 
-        public async Task<bool> CancelPurchaseOrderAsync(int id, string cancelReason, string? cancelledBy = null)
+        public async Task<bool> CancelPurchaseOrderAsync(int id, string cancelReason, string? cancelledBy = null, int? cancelledByUserId = null)
         {
             var po = await _purchaseOrderRepository.GetByIdAsync(id);
             if (po == null) return false;

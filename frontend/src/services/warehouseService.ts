@@ -30,31 +30,40 @@ async function handleResponse<T>(res: Response): Promise<T> {
     return data as T;
 }
 
+function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+    const token = localStorage.getItem('accessToken');
+    const headers = new Headers(init.headers);
+    if (token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${token}`);
+    }
+    return fetch(input, { ...init, headers });
+}
+
 export const warehouseService = {
     // 1. SUPPLIERS
     getSuppliers: (searchKeyword = '', status = '') => {
         const params = new URLSearchParams();
         if (searchKeyword) params.set('searchKeyword', searchKeyword);
         if (status) params.set('status', status);
-        return fetch(`/api/Suppliers?${params.toString()}`).then((r) => handleResponse<SupplierDto[]>(r));
+        return authFetch(`/api/Suppliers?${params.toString()}`).then((r) => handleResponse<SupplierDto[]>(r));
     },
 
     createSupplier: (payload: CreateSupplierPayload) =>
-        fetch('/api/Suppliers', {
+        authFetch('/api/Suppliers', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
         }).then((r) => handleResponse<SupplierDto>(r)),
 
     updateSupplier: (id: number, payload: CreateSupplierPayload) =>
-        fetch(`/api/Suppliers/${id}`, {
+        authFetch(`/api/Suppliers/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
         }).then((r) => handleResponse<{ message: string }>(r)),
 
     updateSupplierStatus: (id: number, status: string) =>
-        fetch(`/api/Suppliers/${id}/status`, {
+        authFetch(`/api/Suppliers/${id}/status`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ status }),
@@ -66,13 +75,13 @@ export const warehouseService = {
         if (status) params.set('status', status);
         if (supplierId) params.set('supplierId', String(supplierId));
         if (searchKeyword) params.set('searchKeyword', searchKeyword);
-        return fetch(`/api/PurchaseOrders?${params.toString()}`).then((r) =>
+        return authFetch(`/api/PurchaseOrders?${params.toString()}`).then((r) =>
             handleResponse<PurchaseOrderDto[]>(r)
         );
     },
 
     createPurchaseOrder: (payload: CreatePurchaseOrderPayload) =>
-        fetch('/api/PurchaseOrders', {
+        authFetch('/api/PurchaseOrders', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
@@ -82,14 +91,14 @@ export const warehouseService = {
         id: number,
         payload?: { notes?: string; receivedItems?: { bookId: number; receivedQuantity: number }[] }
     ) =>
-        fetch(`/api/PurchaseOrders/${id}/approve`, {
+        authFetch(`/api/PurchaseOrders/${id}/approve`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload ?? { receivedItems: [] }),
         }).then((r) => handleResponse<{ message: string; data: PurchaseOrderDto }>(r)),
 
     cancelPurchaseOrder: (id: number, cancelReason: string) =>
-        fetch(`/api/PurchaseOrders/${id}/cancel`, {
+        authFetch(`/api/PurchaseOrders/${id}/cancel`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ cancelReason }),
@@ -97,20 +106,20 @@ export const warehouseService = {
 
     // 3. INVENTORY ALERTS & MOVEMENTS
     getActiveAlerts: () =>
-        fetch('/api/Inventory/alerts/active').then((r) => handleResponse<StockAlertDto[]>(r)),
+        authFetch('/api/Inventory/alerts/active').then((r) => handleResponse<StockAlertDto[]>(r)),
 
     scanStockAlerts: () =>
-        fetch('/api/Inventory/alerts/scan', { method: 'POST' }).then((r) =>
+        authFetch('/api/Inventory/alerts/scan', { method: 'POST' }).then((r) =>
             handleResponse<StockAlertDto[]>(r)
         ),
 
     resolveAlert: (id: number) =>
-        fetch(`/api/Inventory/alerts/${id}/resolve`, { method: 'PUT' }).then((r) =>
+        authFetch(`/api/Inventory/alerts/${id}/resolve`, { method: 'PUT' }).then((r) =>
             handleResponse<{ message: string }>(r)
         ),
 
     updateThreshold: (bookId: number, newThreshold: number) =>
-        fetch('/api/Inventory/threshold', {
+        authFetch('/api/Inventory/threshold', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ bookId, newThreshold }),
@@ -120,14 +129,14 @@ export const warehouseService = {
         const params = new URLSearchParams();
         if (bookId) params.set('bookId', String(bookId));
         if (movementType) params.set('movementType', movementType);
-        return fetch(`/api/Inventory/movements?${params.toString()}`).then((r) =>
+        return authFetch(`/api/Inventory/movements?${params.toString()}`).then((r) =>
             handleResponse<StockMovementDto[]>(r)
         );
     },
 
     getBooksForSelect: async (): Promise<SimpleBookOption[]> => {
         try {
-            const stockRes = await fetch('/api/Inventory/stocks');
+            const stockRes = await authFetch('/api/Inventory/stocks');
             if (stockRes.ok) {
                 const stocks = await stockRes.json();
                 if (Array.isArray(stocks) && stocks.length > 0) {
@@ -147,8 +156,8 @@ export const warehouseService = {
 
         try {
             const [res, alertsRes] = await Promise.all([
-                fetch('/api/Book?PageIndex=1&PageSize=100'),
-                fetch('/api/Inventory/alerts/active'),
+                authFetch('/api/Book?PageIndex=1&PageSize=100'),
+                authFetch('/api/Inventory/alerts/active'),
             ]);
             const json = await res.json();
             const alertsJson = alertsRes.ok ? await alertsRes.json() : [];

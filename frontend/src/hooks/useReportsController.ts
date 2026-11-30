@@ -25,19 +25,33 @@ export const useReportsController = () => {
         void Promise.resolve().then(async () => {
             if (!active) return;
             setIsLoading(true);
-            setError('');
-            setReport(null);
 
             const today = todayReportDate();
             if (!query.fromDate || !query.toDate || query.fromDate > query.toDate || query.toDate > today) {
-                setError('Khoảng thời gian lựa chọn không hợp lệ. Vui lòng kiểm tra lại ngày bắt đầu và kết thúc!');
+                notifications.notify('Khoảng thời gian lựa chọn không hợp lệ. Vui lòng kiểm tra lại ngày bắt đầu và kết thúc!', 'error');
                 setIsLoading(false);
                 return;
             }
 
-            try { const data = await getReport(query, abort.signal); if (active) setReport(data); }
-            catch (reason) { if (active) setError(reason instanceof Error ? reason.message : 'Không thể tải báo cáo.'); }
-            finally { if (active) setIsLoading(false); }
+            try {
+                const data = await getReport(query, abort.signal);
+                if (active) {
+                    setReport(data);
+                    setError('');
+                }
+            } catch (reason) {
+                if (active) {
+                    if (reason instanceof DOMException && reason.name === 'AbortError') return;
+                    const message = reason instanceof Error ? reason.message : 'Không thể tải báo cáo.';
+                    notifications.notify(message, 'error');
+                    setReport((currentReport) => {
+                        if (!currentReport) setError(message);
+                        return currentReport;
+                    });
+                }
+            } finally {
+                if (active) setIsLoading(false);
+            }
         });
         return () => { active = false; abort.abort(); };
     }, [query, refreshVersion]);

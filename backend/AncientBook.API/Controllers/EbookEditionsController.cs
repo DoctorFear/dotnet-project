@@ -74,7 +74,7 @@ namespace AncientBook.API.Controllers
         /// Bước 1 trong quy trình: Tra cứu thông tin ấn bản E-Book mới nhất của một đầu sách (Dành cho Staff và Customer)
         /// </summary>
         [HttpGet("book/{bookId}")]
-        [Authorize(Roles = "Staff,Member,Admin")]
+        [Authorize(Roles = "Staff,Member")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetEditionByBookId([FromRoute] int bookId, CancellationToken ct)
         {
@@ -135,7 +135,7 @@ namespace AncientBook.API.Controllers
         /// Xem thông tin chi tiết một ấn bản điện tử theo Id (Dành cho Staff và Customer)
         /// </summary>
         [HttpGet("{editionId}")]
-        [Authorize(Roles = "Staff,Member,Admin")]
+        [Authorize(Roles = "Staff,Member")]
         [ProducesResponseType(typeof(EbookEditionDetailDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetEditionById([FromRoute] int editionId, CancellationToken ct)
@@ -197,7 +197,7 @@ namespace AncientBook.API.Controllers
         /// Bước 1: Tải tệp PDF/EPUB lên server để trích xuất metadata kỹ thuật và lưu bản nháp
         /// </summary>
         [HttpPost("upload")]
-        [Authorize(Roles = "Staff,Admin")]
+        [Authorize(Roles = "Staff")]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(104_857_600)]
         public async Task<IActionResult> UploadEditionFile(
@@ -371,7 +371,7 @@ namespace AncientBook.API.Controllers
         /// Bước 2: Lưu nháp cấu hình đã chọn (PresetType) khi chưa muốn công khai ngay
         /// </summary>
         [HttpPut("{editionId}/draft")]
-        [Authorize(Roles = "Staff,Admin")]
+        [Authorize(Roles = "Staff")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> SaveDraft(
@@ -419,7 +419,7 @@ namespace AncientBook.API.Controllers
         /// Bước 3: Xuất bản ấn bản (Bóc tách văn bản, nạp Vector RAG và mở bán sách)
         /// </summary>
         [HttpPost("{editionId}/publish")]
-        [Authorize(Roles = "Staff,Admin")]
+        [Authorize(Roles = "Staff")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -478,7 +478,7 @@ namespace AncientBook.API.Controllers
         /// Gỡ bỏ/Xóa ấn bản E-Book khỏi sách (Xóa file Dropbox, embeddings, segments và cập nhật lại trạng thái sách) - Dành cho Staff
         /// </summary>
         [HttpDelete("{editionId}")]
-        [Authorize(Roles = "Staff,Admin")]
+        [Authorize(Roles = "Staff")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> DeleteEdition([FromRoute] int editionId, CancellationToken ct)
@@ -586,7 +586,7 @@ namespace AncientBook.API.Controllers
         /// Gỡ bỏ toàn bộ ấn bản E-Book của một đầu sách - Dành cho Staff
         /// </summary>
         [HttpDelete("book/{bookId}")]
-        [Authorize(Roles = "Staff,Admin")]
+        [Authorize(Roles = "Staff")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> DeleteEditionsByBookId([FromRoute] int bookId, CancellationToken ct)
@@ -655,7 +655,7 @@ namespace AncientBook.API.Controllers
         /// Hỏi đáp AI Copilot dựa trên RAG + Bôi đen (SelectedText) + Trang hiện tại (CurrentPage) - Dành cho Staff và Customer
         /// </summary>
         [HttpPost("{editionId}/ask-copilot")]
-        [Authorize(Roles = "Staff,Member,Admin")]
+        [Authorize(Roles = "Staff,Member")]
         [ProducesResponseType(typeof(CopilotQueryResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> AskCopilot(
@@ -752,7 +752,7 @@ namespace AncientBook.API.Controllers
         /// Lấy lịch sử trò chuyện với AI Copilot cho ấn bản sách này - Dành cho Staff và Customer
         /// </summary>
         [HttpGet("{editionId}/copilot-history")]
-        [Authorize(Roles = "Staff,Member,Admin")]
+        [Authorize(Roles = "Staff,Member")]
         [ProducesResponseType(typeof(List<CopilotHistoryItemDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetCopilotHistory(
             [FromRoute] int editionId,
@@ -830,7 +830,7 @@ namespace AncientBook.API.Controllers
         }
 
         [HttpGet("{editionId:int}/file")]
-        [Authorize(Roles = "Staff,Member,Admin")]
+        [Authorize(Roles = "Staff,Member")]
         public async Task<IActionResult> GetEditionFile([FromRoute] int editionId, CancellationToken ct)
         {
             var edition = await _editionRepository.GetByIdAsync(editionId, ct);

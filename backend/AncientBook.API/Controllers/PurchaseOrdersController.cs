@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using AncientBook.Application.DTOs;
 using AncientBook.Application.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AncientBook.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize(Roles = "Staff")]
     public class PurchaseOrdersController : ControllerBase
     {
         private readonly IPurchaseOrderService _purchaseOrderService;
@@ -83,7 +86,9 @@ namespace AncientBook.API.Controllers
             try
             {
                 var approver = User?.Identity?.Name ?? "WarehouseAdmin";
-                var approved = await _purchaseOrderService.ApprovePurchaseOrderAsync(id, dto, approver);
+                var userIdRaw = User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? User?.FindFirstValue("UserId");
+                int? approverUserId = int.TryParse(userIdRaw, out var uid) ? uid : null;
+                var approved = await _purchaseOrderService.ApprovePurchaseOrderAsync(id, dto, approver, approverUserId);
                 return Ok(new
                 {
                     message = $"Duyệt phiếu nhập kho {approved.Code} và cập nhật tồn kho thành công.",

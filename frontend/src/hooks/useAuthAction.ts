@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { authService } from '../services/authService';
 import { useUser } from '../context/UserContext';
 import { useToastNotifications } from './useToastNotifications';
-import { portalMode, isAdminOnlyDomain } from '../config/portal';
+import { portalMode } from '../config/portal';
 import type {
     LoginRequestDto,
     RegisterRequestDto,
@@ -18,7 +18,7 @@ export const useAuthAction = () => {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const handleLogin = async (payload: LoginRequestDto) => {
+    const handleLogin = async (payload: LoginRequestDto): Promise<{ success: boolean; message?: string }> => {
         setIsLoading(true);
         try {
             const res = await authService.login(payload);
@@ -31,12 +31,12 @@ export const useAuthAction = () => {
                 if (portalMode === 'admin' && !isStaffRole) {
                     logoutClient();
                     notify('Tài khoản khách hàng không có quyền truy cập cổng quản trị.', 'error');
-                    return;
+                    return { success: false, message: 'Tài khoản khách hàng không có quyền truy cập cổng quản trị.' };
                 }
                 if (portalMode === 'member' && isStaffRole) {
                     logoutClient();
                     notify('Vui lòng đăng nhập tài khoản quản trị tại trang quản lý.', 'error');
-                    return;
+                    return { success: false, message: 'Vui lòng đăng nhập tài khoản quản trị tại trang quản lý.' };
                 }
 
                 loginSuccess(authData);
@@ -55,28 +55,37 @@ export const useAuthAction = () => {
                         navigate(allowed ? pathname + (typeof from?.search === 'string' ? from.search : '') : '/');
                     }
                 }, 400);
+                return { success: true };
             } else {
-                notify(res.message || 'Đăng nhập thất bại.', 'error');
+                const msg = res.message || 'Đăng nhập thất bại.';
+                notify(msg, 'error');
+                return { success: false, message: msg };
             }
         } catch (err: any) {
-            notify(err.message || 'Lỗi kết nối máy chủ.', 'error');
+            const msg = err.message || 'Lỗi kết nối máy chủ.';
+            notify(msg, 'error');
+            return { success: false, message: msg };
         } finally {
             setIsLoading(false);
         }
     };
 
-    const handleRegister = async (payload: RegisterRequestDto) => {
+    const handleRegister = async (payload: RegisterRequestDto): Promise<{ success: boolean; message?: string }> => {
         setIsLoading(true);
         try {
             const res = await authService.register(payload);
             if (res.success) {
                 notify('Đăng ký tài khoản thành công! Vui lòng đăng nhập.', 'success');
                 setTimeout(() => navigate('/login'), 700);
+                return { success: true };
             } else {
                 notify(res.message || 'Đăng ký thất bại.', 'error');
+                return { success: false, message: res.message || 'Đăng ký thất bại.' };
             }
         } catch (err: any) {
-            notify(err.message || 'Lỗi kết nối máy chủ.', 'error');
+            const msg = err.message || 'Lỗi kết nối máy chủ.';
+            notify(msg, 'error');
+            return { success: false, message: msg };
         } finally {
             setIsLoading(false);
         }
@@ -87,11 +96,11 @@ export const useAuthAction = () => {
         try {
             await authService.logout();
         } catch {
-            // Dù API logout lỗi mạng vẫn xóa phiên ở client
+            // Dù API logout lỗi mạng vẫn xóa phiên ở client (E1)
         } finally {
             logoutClient();
-            notify('Đã đăng xuất khỏi hệ thống.', 'success');
-            navigate(isAdminOnlyDomain ? '/login' : '/', { replace: true });
+            notify('Đăng xuất thành công!', 'success');
+            navigate('/', { replace: true });
             setIsLoading(false);
         }
     };
@@ -101,7 +110,7 @@ export const useAuthAction = () => {
         try {
             const res = await authService.forgotPassword(payload);
             if (res.success) {
-                notify(res.message || 'Liên kết đặt lại mật khẩu đã được gửi về email của bạn. Vui lòng kiểm tra hộp thư.', 'success');
+                notify(res.message || 'Liên kết đặt lại mật khẩu đã được gửi về email của bạn. Vui lòng kiểm tra hộp thư!', 'success');
                 return true;
             } else {
                 notify(res.message || 'Không thể gửi yêu cầu đặt lại mật khẩu.', 'error');
@@ -120,7 +129,7 @@ export const useAuthAction = () => {
         try {
             const res = await authService.resetPassword(payload);
             if (res.success) {
-                notify(res.message || 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập lại.', 'success');
+                notify(res.message || 'Đổi mật khẩu thành công! Vui lòng đăng nhập lại.', 'success');
                 setTimeout(() => navigate('/login'), 1200);
             } else {
                 notify(res.message || 'Đặt lại mật khẩu thất bại.', 'error');

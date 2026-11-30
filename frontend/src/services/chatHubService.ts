@@ -28,7 +28,7 @@ class ChatHubService {
             return;
         }
 
-        if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
+        if (this.connection && this.connection.state !== signalR.HubConnectionState.Disconnected) {
             return;
         }
 
@@ -44,6 +44,13 @@ class ChatHubService {
                 .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
                 .configureLogging(signalR.LogLevel.Warning)
                 .build();
+
+            this.connection.onclose((err) => {
+                this.connectionPromise = null;
+                if (err) {
+                    console.warn('[SignalR] Kết nối Hub LiveChat đã đóng:', err);
+                }
+            });
         }
 
         this.connectionPromise = this.connection

@@ -10,7 +10,7 @@ namespace AncientBook.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize(Roles = "Staff,Admin")]
+    [Authorize(Roles = "Staff")]
     public class ShippersController : ControllerBase
     {
         private readonly IShipperService _shipperService;

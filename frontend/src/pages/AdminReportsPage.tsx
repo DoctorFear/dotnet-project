@@ -28,7 +28,17 @@ export default function AdminReportsPage() {
 }
 
 function ReportExportDialog({ detailed, onModeChange, busy, onClose, onExport, children }: { detailed: boolean; onModeChange: (detailed: boolean) => void; busy: boolean; onClose: () => void; onExport: () => void; children: ReactNode }) {
-    return <ConfirmDialog title="Xuất báo cáo PDF" message="Phạm vi theo bộ lọc hiện tại." busy={busy} onClose={onClose} onConfirm={onExport}>
-        {children}<div className={styles.exportModes}><label><input type="radio" name="report-detail" checked={!detailed} disabled={busy} onChange={() => onModeChange(false)} />Tổng hợp</label><label><input type="radio" name="report-detail" checked={detailed} disabled={busy} onChange={() => onModeChange(true)} />Chi tiết doanh thu và tồn kho</label></div>
+    return <ConfirmDialog title="Xuất Báo cáo PDF" message="Chọn phạm vi dữ liệu cần kết xuất theo bộ lọc hiện tại:" busy={busy} onClose={onClose} onConfirm={onExport}>
+        {children}
+        <div className={styles.exportModes}>
+            <label>
+                <input type="radio" name="report-detail" checked={!detailed} disabled={busy} onChange={() => onModeChange(false)} />
+                <span><strong>Báo cáo tổng quan KPI:</strong> Chỉ số tài chính & Top 10 sách giao dịch</span>
+            </label>
+            <label>
+                <input type="radio" name="report-detail" checked={detailed} disabled={busy} onChange={() => onModeChange(true)} />
+                <span><strong>Báo cáo chi tiết toàn diện:</strong> KPI, Top sách, Doanh thu theo ngày & Tồn kho cảnh báo</span>
+            </label>
+        </div>
     </ConfirmDialog>;
 }

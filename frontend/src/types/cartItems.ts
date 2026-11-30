@@ -9,7 +9,9 @@ export interface CartItem {
     rentalDuration?: string;
     unitPrice: number;
     totalPrice: number;
-    isSelected?: boolean;  
+    isSelected?: boolean;
+    stockQuantity?: number;
+    isEBookAvailable?: boolean;
 }
 
 export interface CartItemDto {  

@@ -215,7 +215,7 @@ namespace AncientBook.Application.Services
                 VerificationLabel = !review.IsVerifiedPurchase ? null : review.VerifiedPurchaseType switch
                 {
                     PurchaseType.Physical => "Đã mua hàng",
-                    PurchaseType.Rental => "Đã thuê sách",
+                    PurchaseType.Rental => "Đã thuê E-Book",
                     PurchaseType.EBook => "Đã mua E-Book",
                     _ => null
                 },

@@ -154,7 +154,7 @@ namespace AncientBook.API.Controllers
 
         // Lấy danh sách đơn hàng theo điều kiện.
         [HttpGet]
-        [Authorize(Roles = "Member,Staff,Admin")]
+        [Authorize(Roles = "Member,Staff")]
         public async Task<IActionResult> GetPagedOrders([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10, [FromQuery] int? userId = null, [FromQuery] OrderStatus? status = null, [FromQuery] string? searchKeyword = null,
             [FromQuery] string? bookTitle = null, [FromQuery] DateTime? fromDate = null, [FromQuery] DateTime? toDate = null,
             [FromQuery] string? orderType = null, [FromQuery] string? statusGroup = null, [FromQuery] string? sortBy = null)
@@ -207,7 +207,7 @@ namespace AncientBook.API.Controllers
         }
 
         [HttpGet("{id}")]
-        [Authorize(Roles = "Member,Staff,Admin")]
+        [Authorize(Roles = "Member,Staff")]
         public async Task<IActionResult> GetOrderById(int id)
         {
             try

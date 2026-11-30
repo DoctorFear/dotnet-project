@@ -1,11 +1,12 @@
 import { OrderStatus, type Order, type OrderItem } from '../types/order';
 
-export type OrderHistoryTab = 'all' | 'preparing' | 'shipping' | 'completed' | 'returns';
+export type OrderHistoryTab = 'all' | 'preparing' | 'shipping' | 'completed' | 'failed' | 'returns';
 export const orderTabs: { id: OrderHistoryTab; label: string; statuses: OrderStatus[] }[] = [
     { id: 'all', label: 'Xem toàn bộ', statuses: [] },
     { id: 'preparing', label: 'Đang chuẩn bị', statuses: [OrderStatus.Pending, OrderStatus.Confirmed, OrderStatus.Prepared] },
     { id: 'shipping', label: 'Đang giao', statuses: [OrderStatus.Shipping] },
-    { id: 'completed', label: 'Hoàn thành', statuses: [OrderStatus.Completed, OrderStatus.Failed] },
+    { id: 'completed', label: 'Hoàn thành', statuses: [OrderStatus.Completed] },
+    { id: 'failed', label: 'Đã hủy / Thất bại', statuses: [OrderStatus.Failed] },
     { id: 'returns', label: 'Hoàn hàng', statuses: [OrderStatus.ReturnRequested, OrderStatus.ReturnApproved, OrderStatus.Returned] },
 ];
 export const orderStatusLabels: Record<OrderStatus, string> = {
@@ -22,7 +23,7 @@ export const purePhysicalOrder = (order: Order) => order.orderItems.length > 0 &
 export const canCancelOrder = (order: Order) => order.status === OrderStatus.Pending ||
     order.status === OrderStatus.Confirmed && order.orderItems.some(item => purchaseType(item) === 'physical');
 export const canReviewOrder = (order: Order) => order.status === OrderStatus.Completed && order.isPaid && order.orderItems.length > 0;
-export const canReturnOrder = (order: Order) => purePhysicalOrder(order) && canReviewOrder(order) && !order.returnInfo;
+export const canReturnOrder = (order: Order) => order.orderItems.some(item => purchaseType(item) === 'physical') && canReviewOrder(order) && !order.returnInfo;
 export const withinReturnWindow = (order: Order, now = Date.now()) => !!order.returnDeadline && new Date(order.returnDeadline).getTime() >= now;
 export const rentalLabel = (item: OrderItem) => ({ '1': '1 Tuần (7 ngày)', weekly: '1 Tuần (7 ngày)', '2': '1 Tháng', monthly: '1 Tháng', '3': '1 Năm', yearly: '1 Năm' }[String(item.rentalDuration).toLowerCase()] ?? 'Gói thuê');
 export const purchaseLink = (item: OrderItem) => `/books/${bookIdOf(item)}?format=${purchaseType(item) === 'rental' ? 'rental' : 'physical'}`;

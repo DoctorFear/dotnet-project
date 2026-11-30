@@ -185,6 +185,25 @@ namespace AncientBook.Application.Services
                         PurchaseType = itemDto.PurchaseType, RentalDuration = itemDto.RentalDuration,
                         RentalStartDate = rentalStart, RentalEndDate = rentalEnd
                     });
+
+                    // Luồng rẽ nhánh A2: Tặng kèm 01 ấn bản đọc E-Book trực tuyến vĩnh viễn (0 VNĐ) nếu sách in có hỗ trợ ấn bản số
+                    if (itemDto.PurchaseType == PurchaseType.Physical && book.IsEBookAvailable)
+                    {
+                        bool alreadyHasEbook = orderItemsToCreate.Any(oi => oi.BookId == itemDto.BookId && oi.PurchaseType == PurchaseType.EBook);
+                        if (!alreadyHasEbook)
+                        {
+                            orderItemsToCreate.Add(new OrderItem
+                            {
+                                BookId = itemDto.BookId,
+                                Quantity = 1,
+                                UnitPrice = 0,
+                                PurchaseType = PurchaseType.EBook,
+                                RentalDuration = null,
+                                RentalStartDate = null,
+                                RentalEndDate = null
+                            });
+                        }
+                    }
                 }
 
                 decimal discountAmount = 0;

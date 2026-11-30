@@ -4,6 +4,7 @@ import TopBar from '../components/layout/TopBar';
 import Header from '../components/layout/Header';
 import Navbar from '../components/layout/Navbar';
 import Breadcrumb from '../components/common/Breadcrumb';
+import BookCover from '../components/common/BookCover';
 import BookPagination from '../components/common/BookPagination';
 import { useUser } from '../context/UserContext';
 import { useMyLibrary } from '../hooks/useMyLibrary';
@@ -345,9 +346,9 @@ export const MyLibraryPage: React.FC = () => {
                                         return (
                                             <div key={book.id} className={styles.bookCard}>
                                                 <div className={styles.coverWrap}>
-                                                    <img
+                                                    <BookCover
                                                         src={book.coverImg}
-                                                        alt={book.title}
+                                                        title={book.title}
                                                         className={styles.coverImg}
                                                     />
                                                 </div>

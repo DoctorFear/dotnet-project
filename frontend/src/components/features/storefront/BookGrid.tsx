@@ -13,19 +13,21 @@ interface BookGridProps {
     onToggleWishlist?: (id: number) => void;
     onSelectBook?: (id: number) => void;
     onAddToCart?: (id: number) => void;
+    onResetFilters?: () => void;
     className?: string;
 }
 
 export const BookGrid: React.FC<BookGridProps> = ({
     books,
     totalCount,
-    emptyMessage = 'Rất tiếc, không tìm thấy sản phẩm phù hợp với bộ lọc của bạn.',
+    emptyMessage = 'Rất tiếc, không tìm thấy cuốn sách nào phù hợp với bộ lọc của bạn!',
     wishlistIds = [],
     sortBy = 'newest',
     onSortChange,
     onToggleWishlist,
     onSelectBook,
     onAddToCart,
+    onResetFilters,
     className = '',
 }) => {
     return (
@@ -66,7 +68,16 @@ export const BookGrid: React.FC<BookGridProps> = ({
                     ))
                 ) : (
                     <div className={styles.emptyState}>
-                        {emptyMessage}
+                        <p className={styles.emptyText}>{emptyMessage}</p>
+                        {onResetFilters && (
+                            <button
+                                type="button"
+                                className={styles.btnResetEmpty}
+                                onClick={onResetFilters}
+                            >
+                                Xóa tất cả bộ lọc
+                            </button>
+                        )}
                     </div>
                 )}
             </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     BookOpen,
     ChevronLeft,
@@ -13,6 +13,7 @@ import {
     FileCode,
     Palette,
     Maximize2,
+    Minimize2,
     Settings,
     Sparkles,
 } from 'lucide-react';
@@ -65,6 +66,17 @@ interface Props {
 
 export const ReaderBottomDock: React.FC<Props> = (props) => {
     const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(Boolean(document.fullscreenElement));
+
+    useEffect(() => {
+        const handleFullscreenChange = () => {
+            setIsFullscreen(Boolean(document.fullscreenElement));
+        };
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        return () => {
+            document.removeEventListener('fullscreenchange', handleFullscreenChange);
+        };
+    }, []);
 
     const toggleFullscreen = () => {
         if (!document.fullscreenElement) void document.documentElement.requestFullscreen();
@@ -316,8 +328,13 @@ export const ReaderBottomDock: React.FC<Props> = (props) => {
                 )}
             </div>
 
-            <button type="button" className={styles.dockToolBtn} onClick={toggleFullscreen} title="Toàn màn hình">
-                <Maximize2 size={16} />
+            <button
+                type="button"
+                className={`${styles.dockToolBtn} ${isFullscreen ? styles.activeTool : ''}`}
+                onClick={toggleFullscreen}
+                title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+            >
+                {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
             </button>
 
             <button

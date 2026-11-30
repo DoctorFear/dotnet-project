@@ -145,7 +145,9 @@ namespace AncientBook.Application.Services
                     Quantity = ci.Quantity,
                     RentalDuration = ci.RentalDuration,
                     UnitPrice = unitPrice,
-                    isSelected = ci.isSelected
+                    isSelected = ci.isSelected,
+                    StockQuantity = ci.Book.StockCount,
+                    IsEBookAvailable = ci.Book.IsEBookAvailable
                 });
             }
 
@@ -189,6 +191,10 @@ namespace AncientBook.Application.Services
             {
                 if (!book.IsPhysicalAvailable) throw new InvalidOperationException("Sách này không hỗ trợ mua bản vật lý."); 
                 if (request.Quantity < 1) request.Quantity = 1;
+                if (request.Quantity > book.StockCount)
+                {
+                    throw new InvalidOperationException($"Số lượng sách trong kho không đủ đáp ứng (Hiện còn: {book.StockCount} cuốn)!");
+                }
             }
             else if (request.PurchaseType == PurchaseType.Rental)
             {

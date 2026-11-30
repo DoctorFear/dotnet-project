@@ -15,6 +15,7 @@ interface ProfileInfoFormProps {
     onAddressChange: (index: number, field: keyof AddressDto, value: any) => void;
     onAddSecondAddress: () => void;
     onRemoveSecondAddress: () => void;
+    onCancel?: () => void;
     onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -29,6 +30,7 @@ export const ProfileInfoForm: React.FC<ProfileInfoFormProps> = ({
     onAddressChange,
     onAddSecondAddress,
     onRemoveSecondAddress,
+    onCancel,
     onSubmit
 }) => {
     return (
@@ -103,20 +105,22 @@ export const ProfileInfoForm: React.FC<ProfileInfoFormProps> = ({
                         {errors.phoneNumber && <span className={styles.fieldErrorMsg}>{errors.phoneNumber}</span>}
                     </div>
 
-                    {/* Khối quản lý địa chỉ */}
-                    <AddressSection
-                        addresses={profile.addresses}
-                        hcmWards={hcmWards}
-                        errors={{
-                            ward1: errors.ward1,
-                            street1: errors.street1,
-                            ward2: errors.ward2,
-                            street2: errors.street2
-                        }}
-                        onAddressChange={onAddressChange}
-                        onAddSecondAddress={onAddSecondAddress}
-                        onRemoveSecondAddress={onRemoveSecondAddress}
-                    />
+                    {/* Khối quản lý địa chỉ (chỉ hiển thị cho Khách hàng Member theo BR04) */}
+                    {profile.role === 'Member' && (
+                        <AddressSection
+                            addresses={profile.addresses}
+                            hcmWards={hcmWards}
+                            errors={{
+                                ward1: errors.ward1,
+                                street1: errors.street1,
+                                ward2: errors.ward2,
+                                street2: errors.street2
+                            }}
+                            onAddressChange={onAddressChange}
+                            onAddSecondAddress={onAddSecondAddress}
+                            onRemoveSecondAddress={onRemoveSecondAddress}
+                        />
+                    )}
                 </div>
 
                 <div className={styles.formActions}>
@@ -127,6 +131,17 @@ export const ProfileInfoForm: React.FC<ProfileInfoFormProps> = ({
                     >
                         {isSaving ? 'Đang lưu...' : 'Lưu thay đổi'}
                     </button>
+
+                    {onCancel && (
+                        <button
+                            type="button"
+                            className={styles.btnCancelAction}
+                            onClick={onCancel}
+                            disabled={isSaving}
+                        >
+                            Hủy
+                        </button>
+                    )}
 
                     <button
                         type="button"

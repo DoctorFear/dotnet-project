@@ -2,12 +2,14 @@ using System;
 using System.Threading.Tasks;
 using AncientBook.Application.DTOs;
 using AncientBook.Application.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AncientBook.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize(Roles = "Staff")]
     public class SuppliersController : ControllerBase
     {
         private readonly ISupplierService _supplierService;

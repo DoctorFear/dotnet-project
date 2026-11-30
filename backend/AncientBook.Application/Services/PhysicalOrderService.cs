@@ -13,7 +13,7 @@ namespace AncientBook.Application.Services
     {
         Task<List<PhysicalOrderSummaryDto>> GetPhysicalOrdersAsync(string? status, string? searchKeyword);
         Task<PagedPhysicalOrdersResponseDto> GetPagedPhysicalOrdersAsync(int pageIndex, int pageSize, string? status, string? searchKeyword = null);
-        Task<OrderTrackingDetailDto?> GetOrderTrackingAsync(int orderId);
+        Task<OrderTrackingDetailDto?> GetOrderTrackingAsync(int orderId, int? currentUserId = null, string? role = null);
         Task<bool> UpdateOrderStatusAsync(int orderId, string newStatus);
     }
 
@@ -87,10 +87,15 @@ namespace AncientBook.Application.Services
             };
         }
 
-        public async Task<OrderTrackingDetailDto?> GetOrderTrackingAsync(int orderId)
+        public async Task<OrderTrackingDetailDto?> GetOrderTrackingAsync(int orderId, int? currentUserId = null, string? role = null)
         {
             var order = await _orderRepository.GetByIdAsync(orderId);
             if (order == null) return null;
+
+            if (string.Equals(role, "Member", StringComparison.OrdinalIgnoreCase) && order.UserId != currentUserId)
+            {
+                throw new UnauthorizedAccessException("Bạn không có quyền theo dõi đơn hàng này.");
+            }
 
             var books = await _bookRepository.GetAllAsync();
             var bookDict = books.ToDictionary(b => b.Id, b => b);

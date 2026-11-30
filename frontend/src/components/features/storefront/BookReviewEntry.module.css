@@ -77,6 +77,14 @@
     background: #f8fafc;
 }
 
+.loginLink {
+    margin-left: 8px;
+    color: var(--egyptian, #0b409c);
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 @media (max-width: 620px) {
     .eligible,
     .reviewed {

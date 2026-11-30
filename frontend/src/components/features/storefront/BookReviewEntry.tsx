@@ -14,7 +14,20 @@ interface BookReviewEntryProps {
 
 export default function BookReviewEntry({ bookId, onReviewSaved }: BookReviewEntryProps) {
     const { user, isLoggedIn } = useUser();
-    if (!isLoggedIn || user?.role !== 'Member') return null;
+    if (!isLoggedIn) {
+        return (
+            <div className={styles.entry}>
+                <p className={styles.warning}>
+                    <AlertCircle size={16} />
+                    Chỉ những khách hàng đã mua hoặc thuê cuốn sách này thành công mới có thể gửi đánh giá sản phẩm!
+                    <Link to="/login" className={styles.loginLink}>
+                        Đăng nhập để đánh giá
+                    </Link>
+                </p>
+            </div>
+        );
+    }
+    if (user?.role !== 'Member') return null;
     return <MemberBookReviewEntry bookId={bookId} onReviewSaved={onReviewSaved} />;
 }
 
