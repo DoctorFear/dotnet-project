@@ -34,7 +34,16 @@ export const useBookSearch = () => {
     }), [filters, searchParams, sortBy, page, pageSize]);
     const catalog = useBookCatalog(requestFilters);
     const changeFilters = (next: Partial<StorefrontFilterParams>) => { setPage(1); setFilters(current => ({ ...current, ...next })); };
-    const search = (term: string) => { setPage(1); setSearchParams(current => { if (term) current.set('search', term); else current.delete('search'); return current; }); };
+    const search = (term: string) => {
+        const currentTerm = searchParams.get('search') || '';
+        if (currentTerm === term) return;
+        setPage(1);
+        setSearchParams(current => {
+            if (term) current.set('search', term);
+            else current.delete('search');
+            return current;
+        }, { replace: true });
+    };
     const selectCategory = (name: string) => { const category = catalog.categories.find(item => item.name === name); if (category) changeFilters({ categoryIds: [category.id] }); };
     const selectPublisher = (name: string) => { const publisher = catalog.publishers.find(item => item.name === name); if (publisher) changeFilters({ publisherIds: [publisher.id] }); };
     const resetFilters = () => { setPage(1); setFilters({}); setSearchParams({}); };

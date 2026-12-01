@@ -129,13 +129,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
             <div className={styles.priceRow}>
                 <span className={styles.salePrice}>{displayPrice.toLocaleString('vi-VN')} đ</span>
-                {hasRental && minRentalPrice > 0 && !isStopped && !isUpcoming && !isOutOfStock && (
-                    <span className={styles.subPriceInfo}>
-                        {(product.weeklyRentalPrice ?? 0) > 0
-                            ? `Thuê từ ${product.weeklyRentalPrice.toLocaleString('vi-VN')} đ/tuần`
-                            : `Thuê từ ${minRentalPrice.toLocaleString('vi-VN')} đ`}
-                    </span>
-                )}
             </div>
 
             <button

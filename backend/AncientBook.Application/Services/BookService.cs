@@ -76,9 +76,6 @@ namespace AncientBook.Application.Services
                 query = query.Where(b => b.PublisherId.HasValue && filter.PublisherIds.Contains(b.PublisherId.Value));
             }
 
-            // Lọc theo khoảng giá vật lý
-            if (filter.MinPrice.HasValue) query = query.Where(b => b.PhysicalPrice >= filter.MinPrice.Value);
-            if (filter.MaxPrice.HasValue) query = query.Where(b => b.PhysicalPrice <= filter.MaxPrice.Value);
             if (filter.PublicationYear.HasValue) query = query.Where(b => b.PublicationYear == filter.PublicationYear.Value);
             if (filter.MinRating.HasValue) query = query.Where(b => b.Rating >= filter.MinRating.Value);
             if (filter.MaxRatingExclusive.HasValue) query = query.Where(b => b.Rating < filter.MaxRatingExclusive.Value);
@@ -90,32 +87,67 @@ namespace AncientBook.Application.Services
                     query = query.Where(b => b.Status == statusEnum);
             }
 
-            // Sắp xếp
-            query = filter.SortBy?.ToLower() switch
+            // Tính giá hiển thị hiệu lực khớp với logic trên thẻ sách (Sách giấy khả dụng -> E-Book đã xuất bản -> Thuê rẻ nhất -> Giá cấu hình fallback)
+            var pricedQuery = query.Select(b => new
             {
-                "price_asc" => query.OrderBy(b => b.PhysicalPrice).ThenBy(b => b.Id),
-                "price_desc" => query.OrderByDescending(b => b.PhysicalPrice).ThenBy(b => b.Id),
-                "rating" => query.OrderByDescending(b => b.Rating).ThenBy(b => b.Id),
-                "bestseller" => query.OrderByDescending(b => b.OrderItems.Where(i => i.Order != null && i.Order.Status == OrderStatus.Completed && i.Order.IsPaid).Sum(i => (int?)i.Quantity) ?? 0).ThenByDescending(b => b.Id),
-                "oldest" => query.OrderBy(b => b.Id),
-                _ => query.OrderByDescending(b => b.Id)
+                Book = b,
+                EffectivePrice = (b.IsPhysicalAvailable && b.StockCount > 0)
+                    ? b.PhysicalPrice
+                    : (b.IsEBookAvailable && b.EbookEditions.Any(e => e.Status == EditionPublishStatus.Published))
+                        ? b.EBookPrice
+                        : (b.IsRentalAvailable
+                            && (b.WeeklyRentalPrice > 0 || b.MonthlyRentalPrice > 0 || b.YearlyRentalPrice > 0)
+                            && b.EbookEditions.Any(e => e.Status == EditionPublishStatus.Published))
+                            ? (b.WeeklyRentalPrice > 0
+                                && (b.MonthlyRentalPrice <= 0 || b.WeeklyRentalPrice <= b.MonthlyRentalPrice)
+                                && (b.YearlyRentalPrice <= 0 || b.WeeklyRentalPrice <= b.YearlyRentalPrice)
+                                    ? b.WeeklyRentalPrice
+                                    : (b.MonthlyRentalPrice > 0 && (b.YearlyRentalPrice <= 0 || b.MonthlyRentalPrice <= b.YearlyRentalPrice)
+                                        ? b.MonthlyRentalPrice
+                                        : (b.YearlyRentalPrice > 0 ? b.YearlyRentalPrice : 0m)))
+                            : b.IsPhysicalAvailable
+                                ? b.PhysicalPrice
+                                : b.IsEBookAvailable
+                                    ? b.EBookPrice
+                                    : (b.WeeklyRentalPrice > 0
+                                        && (b.MonthlyRentalPrice <= 0 || b.WeeklyRentalPrice <= b.MonthlyRentalPrice)
+                                        && (b.YearlyRentalPrice <= 0 || b.WeeklyRentalPrice <= b.YearlyRentalPrice)
+                                            ? b.WeeklyRentalPrice
+                                            : (b.MonthlyRentalPrice > 0 && (b.YearlyRentalPrice <= 0 || b.MonthlyRentalPrice <= b.YearlyRentalPrice)
+                                                ? b.MonthlyRentalPrice
+                                                : (b.YearlyRentalPrice > 0 ? b.YearlyRentalPrice : 0m)))
+            });
+
+            // Lọc theo khoảng giá hiển thị hiệu lực
+            if (filter.MinPrice.HasValue) pricedQuery = pricedQuery.Where(x => x.EffectivePrice >= filter.MinPrice.Value);
+            if (filter.MaxPrice.HasValue) pricedQuery = pricedQuery.Where(x => x.EffectivePrice <= filter.MaxPrice.Value);
+
+            // Sắp xếp theo giá hiệu lực hoặc tiêu chí khác
+            pricedQuery = filter.SortBy?.ToLower() switch
+            {
+                "price_asc" => pricedQuery.OrderBy(x => x.EffectivePrice).ThenBy(x => x.Book.Id),
+                "price_desc" => pricedQuery.OrderByDescending(x => x.EffectivePrice).ThenBy(x => x.Book.Id),
+                "rating" => pricedQuery.OrderByDescending(x => x.Book.Rating).ThenBy(x => x.Book.Id),
+                "bestseller" => pricedQuery.OrderByDescending(x => x.Book.OrderItems.Where(i => i.Order != null && i.Order.Status == OrderStatus.Completed && i.Order.IsPaid).Sum(i => (int?)i.Quantity) ?? 0).ThenByDescending(x => x.Book.Id),
+                "oldest" => pricedQuery.OrderBy(x => x.Book.Id),
+                _ => pricedQuery.OrderByDescending(x => x.Book.Id)
             };
 
             int totalCount;
-            IQueryable<Book> pageQuery;
+            var pageQuery = pricedQuery;
             string normalizedTerm = VietnameseSearchHelper.Normalize(filter.SearchTerm);
 
             // Nếu có từ khóa, lọc không dấu trên bộ nhớ sau khi đã áp dụng các bộ lọc và sắp xếp SQL
             if (!string.IsNullOrEmpty(normalizedTerm))
             {
-                var candidates = await query
-                    .Select(b => new
+                var candidates = await pricedQuery
+                    .Select(x => new
                     {
-                        b.Id,
-                        b.Title,
-                        b.Author,
-                        PublisherName = b.PublisherEntity != null ? b.PublisherEntity.Name : null,
-                        b.Isbn
+                        x.Book.Id,
+                        x.Book.Title,
+                        x.Book.Author,
+                        PublisherName = x.Book.PublisherEntity != null ? x.Book.PublisherEntity.Name : null,
+                        x.Book.Isbn
                     })
                     .ToListAsync();
 
@@ -144,42 +176,42 @@ namespace AncientBook.Application.Services
                         filter.PageSize);
                 }
 
-                pageQuery = query.Where(b => pageIds.Contains(b.Id));
+                pageQuery = pricedQuery.Where(x => pageIds.Contains(x.Book.Id));
             }
             else
             {
-                totalCount = await query.CountAsync();
-                pageQuery = query
+                totalCount = await pricedQuery.CountAsync();
+                pageQuery = pricedQuery
                     .Skip((filter.PageNumber - 1) * filter.PageSize)
                     .Take(filter.PageSize);
             }
 
             var items = await pageQuery
-                .Select(b => new BookListDto
+                .Select(x => new BookListDto
                 {
-                    Id = b.Id,
-                    Isbn = b.Isbn,
-                    Title = b.Title,
-                    Author = b.Author,
-                    PublisherId = b.PublisherId,
-                    Publisher = b.PublisherEntity != null ? b.PublisherEntity.Name : null,
-                    CategoryIds = b.BookCategories.Select(bc => bc.CategoryId).ToList(),
-                    Categories = b.BookCategories.Select(bc => bc.Category!.Name).ToList(),
-                    CoverImg = b.CoverImg,
-                    IsPhysicalAvailable = b.IsPhysicalAvailable,
-                    PhysicalPrice = b.PhysicalPrice,
-                    IsEBookAvailable = b.IsEBookAvailable,
-                    EBookPrice = b.EBookPrice,
-                    IsRentalAvailable = b.IsRentalAvailable,
-                    WeeklyRentalPrice = b.WeeklyRentalPrice,
-                    MonthlyRentalPrice = b.MonthlyRentalPrice,
-                    YearlyRentalPrice = b.YearlyRentalPrice,
-                    HasPublishedEbook = b.EbookEditions.Any(e => e.Status == EditionPublishStatus.Published),
-                    Rating = b.Rating,
-                    ReviewsCount = b.ReviewsCount,
-                    StockStatus = StockWarningPolicy.GetStatus(b.IsPhysicalAvailable, b.StockCount, threshold),
-                    StockCount = b.StockCount,
-                    Status = b.Status.ToString().ToLower()
+                    Id = x.Book.Id,
+                    Isbn = x.Book.Isbn,
+                    Title = x.Book.Title,
+                    Author = x.Book.Author,
+                    PublisherId = x.Book.PublisherId,
+                    Publisher = x.Book.PublisherEntity != null ? x.Book.PublisherEntity.Name : null,
+                    CategoryIds = x.Book.BookCategories.Select(bc => bc.CategoryId).ToList(),
+                    Categories = x.Book.BookCategories.Select(bc => bc.Category!.Name).ToList(),
+                    CoverImg = x.Book.CoverImg,
+                    IsPhysicalAvailable = x.Book.IsPhysicalAvailable,
+                    PhysicalPrice = x.Book.PhysicalPrice,
+                    IsEBookAvailable = x.Book.IsEBookAvailable,
+                    EBookPrice = x.Book.EBookPrice,
+                    IsRentalAvailable = x.Book.IsRentalAvailable,
+                    WeeklyRentalPrice = x.Book.WeeklyRentalPrice,
+                    MonthlyRentalPrice = x.Book.MonthlyRentalPrice,
+                    YearlyRentalPrice = x.Book.YearlyRentalPrice,
+                    HasPublishedEbook = x.Book.EbookEditions.Any(e => e.Status == EditionPublishStatus.Published),
+                    Rating = x.Book.Rating,
+                    ReviewsCount = x.Book.ReviewsCount,
+                    StockStatus = StockWarningPolicy.GetStatus(x.Book.IsPhysicalAvailable, x.Book.StockCount, threshold),
+                    StockCount = x.Book.StockCount,
+                    Status = x.Book.Status.ToString().ToLower()
                 })
                 .ToListAsync();
 

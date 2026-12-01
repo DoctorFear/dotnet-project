@@ -511,11 +511,21 @@ export const useBookManagement = () => {
             return;
         }
 
+        // Kiểm tra định dạng và độ dài 8–15 chữ số cho SĐT NXB nếu có nhập
+        const phone = typeof draft.phone === 'string' ? draft.phone.trim() : '';
+        if (phone) {
+            const digitCount = phone.replace(/\D/g, '').length;
+            if (phone.length > 20 || !/^[0-9+\-()\s]+$/.test(phone) || digitCount < 8 || digitCount > 15) {
+                setFormWarn('Số điện thoại nhà xuất bản phải gồm từ 8 đến 15 chữ số hợp lệ.');
+                return;
+            }
+        }
+
         try {
             await savePublisherToServer(typeof editingId === 'number' ? editingId : null, {
                 name,
                 address: (draft.address as string) || null,
-                phone: (draft.phone as string) || null,
+                phone: phone || null,
                 email: (draft.email as string) || null,
                 description: (draft.description as string) || null,
             });

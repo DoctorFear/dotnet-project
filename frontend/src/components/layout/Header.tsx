@@ -12,6 +12,7 @@ export interface HeaderProps {
     wishlistCount?: number;
     cartCount?: number;
     showSearch?: boolean;
+    realtimeSearch?: boolean;
     onSearch?: (keyword: string) => void;
     initialSearch?: string;
     onNavigateHome?: () => void;
@@ -27,6 +28,7 @@ export const Header: React.FC<HeaderProps> = ({
     wishlistCount = 0,
     cartCount: passedCartCount = 0,
     showSearch = true,
+    realtimeSearch = false,
     onSearch,
     initialSearch = '',
     onNavigateHome,
@@ -47,6 +49,21 @@ export const Header: React.FC<HeaderProps> = ({
     const [searchKeyword, setSearchKeyword] = useState(initialSearch);
     const [userMenuOpen, setUserMenuOpen] = useState(false);
     const userMenuRef = useRef<HTMLDivElement>(null);
+    const searchTimerRef = useRef<number | null>(null);
+
+    // Đồng bộ lại từ khóa hiển thị khi bộ lọc được reset từ bên ngoài
+    useEffect(() => {
+        setSearchKeyword(initialSearch);
+    }, [initialSearch]);
+
+    // Dọn timer tìm kiếm realtime khi component unmount
+    useEffect(() => {
+        return () => {
+            if (searchTimerRef.current !== null) {
+                window.clearTimeout(searchTimerRef.current);
+            }
+        };
+    }, []);
 
     useEffect(() => {
         if (!userMenuOpen) return;
@@ -101,7 +118,32 @@ export const Header: React.FC<HeaderProps> = ({
         fetchCartCount();
     }, [showAuthenticated]);
 
+    const handleSearchChange = (nextValue: string) => {
+        setSearchKeyword(nextValue);
+        if (!realtimeSearch) return;
+
+        if (searchTimerRef.current !== null) {
+            window.clearTimeout(searchTimerRef.current);
+            searchTimerRef.current = null;
+        }
+
+        const trimmed = nextValue.trim();
+        if (!trimmed) {
+            onSearch?.('');
+            return;
+        }
+
+        searchTimerRef.current = window.setTimeout(() => {
+            searchTimerRef.current = null;
+            onSearch?.(trimmed);
+        }, 250);
+    };
+
     const handleSearchTrigger = () => {
+        if (searchTimerRef.current !== null) {
+            window.clearTimeout(searchTimerRef.current);
+            searchTimerRef.current = null;
+        }
         onSearch?.(searchKeyword.trim());
     };
 
@@ -160,7 +202,7 @@ export const Header: React.FC<HeaderProps> = ({
                             className={styles.searchInput}
                             placeholder="Tìm sách cổ điển, tác giả, NXB hoặc mã ISBN..."
                             value={searchKeyword}
-                            onChange={(e) => setSearchKeyword(e.target.value)}
+                            onChange={(e) => handleSearchChange(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && handleSearchTrigger()}
                         />
                         <button type="button" className={styles.searchBtn} title="Tìm kiếm" onClick={handleSearchTrigger}>

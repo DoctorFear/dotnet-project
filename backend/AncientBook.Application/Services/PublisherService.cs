@@ -213,8 +213,18 @@ namespace AncientBook.Application.Services
                 throw new ArgumentException("Tên nhà xuất bản phải có từ 1 đến 200 ký tự.");
             if (!string.IsNullOrWhiteSpace(dto.Email) && !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(dto.Email))
                 throw new ArgumentException("Email nhà xuất bản không hợp lệ.");
-            if (!string.IsNullOrWhiteSpace(dto.Phone) && (dto.Phone.Length > 20 || dto.Phone.Any(c => !char.IsDigit(c) && c != '+' && c != '-' && c != ' ' && c != '(' && c != ')')))
-                throw new ArgumentException("Số điện thoại nhà xuất bản không hợp lệ.");
+            if (!string.IsNullOrWhiteSpace(dto.Phone))
+            {
+                var trimmedPhone = dto.Phone.Trim();
+                var digitCount = trimmedPhone.Count(char.IsDigit);
+                if (trimmedPhone.Length > 20
+                    || trimmedPhone.Any(c => !char.IsDigit(c) && c != '+' && c != '-' && c != ' ' && c != '(' && c != ')')
+                    || digitCount < 8
+                    || digitCount > 15)
+                {
+                    throw new ArgumentException("Số điện thoại nhà xuất bản phải gồm từ 8 đến 15 chữ số hợp lệ.");
+                }
+            }
         }
     }
 }
