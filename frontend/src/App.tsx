@@ -79,9 +79,9 @@ export const App: React.FC = () => {
                             <Route path="/" element={<HomePage />} />
                             <Route path="/books/:id" element={<BookDetailPage />} />
                             <Route path="/register" element={<RegisterPage />} />
-                            <Route path="/cart" element={<CartPage />} />
 
                             <Route element={<ProtectedRoute allowedRoles={['Member']} />}>
+                                <Route path="/cart" element={<CartPage />} />
                                 <Route path="/wishlist" element={<WishListPage />} />
                                 <Route path="/my-library" element={<MyLibraryPage />} />
                                 <Route path="/checkout" element={<CheckoutPage />} />

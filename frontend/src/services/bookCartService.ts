@@ -18,9 +18,10 @@ const getCurrentUserId = () => {
 
 // Thêm sách vào giỏ hàng hỗ trợ cả 3 hình thức: Sách giấy (1), Thuê đọc (2), Mua E-Book (3)
 export const addBookToCart = async (book: PurchasableBook, selection: BookPurchaseSelection) => {
+    const userId = getCurrentUserId();
     if (selection.format === 'ebook' && (!book.isEBookAvailable || !book.hasPublishedEbook)) throw new Error('Sách chưa có ấn bản E-Book đã xuất bản.');
     if (selection.format === 'physical' && !book.isPhysicalAvailable) throw new Error('Sách không có phiên bản vật lý.');
-    if (selection.format === 'rental' && (!book.isRentalAvailable || !book.isEBookAvailable || !book.hasPublishedEbook)) throw new Error('Sách chưa có ấn bản E-Book để thuê đọc.');
+    if (selection.format === 'rental' && (!book.isRentalAvailable || !book.hasPublishedEbook)) throw new Error('Sách chưa có ấn bản E-Book để thuê đọc.');
     if (selection.format === 'physical' && (book.stockCount ?? 0) < selection.quantity) throw new Error('Số lượng sách tồn kho không đủ.');
 
     // Kiểm tra quyền sở hữu E-Book vĩnh viễn (BR01)
@@ -40,7 +41,7 @@ export const addBookToCart = async (book: PurchasableBook, selection: BookPurcha
     return requestApi<{ message: string }>('/cart/items', {
         method: 'POST',
         body: JSON.stringify({
-            userId: getCurrentUserId(),
+            userId,
             bookId: book.id,
             quantity: selection.format === 'physical' ? selection.quantity : 1,
             purchaseType: selection.format === 'physical' ? 1 : selection.format === 'rental' ? 2 : 3,

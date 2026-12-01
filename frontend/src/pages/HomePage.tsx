@@ -15,18 +15,25 @@ export const HomePage: React.FC = () => {
     const controller = useBookSearch();
     const { books, categories, publishers, totalCount, isLoading, error, wishlist, notifications, cart, purchaseBook, setPurchaseBook, sortBy, page, pageSize, setPage } = controller;
     const { toasts, dismissToast } = notifications;
-    const { isSubmitting, submitPurchase } = cart;
+    const { isSubmitting, submitPurchase, loginPromptOpen, closeLoginPrompt, goToLogin } = cart;
     const { wishlistIds } = wishlist;
     return (
         <>
             {wishlist.loginPromptOpen && <WishlistLoginPrompt onClose={wishlist.closeLoginPrompt} onLogin={wishlist.goToLogin} />}
             {!purchaseBook && <ToastNotification toasts={[...wishlist.toasts, ...toasts]} onClose={id => { wishlist.dismissToast(id); dismissToast(id); }} />}
             {purchaseBook && <BookPurchaseDialog key={purchaseBook.id} book={purchaseBook} isSubmitting={isSubmitting} onClose={() => setPurchaseBook(null)} onConfirm={submitPurchase}><ToastNotification toasts={toasts} onClose={dismissToast} /></BookPurchaseDialog>}
+            {loginPromptOpen && (
+                <WishlistLoginPrompt
+                    title="Đăng nhập để lưu giỏ hàng trực tuyến"
+                    onClose={closeLoginPrompt}
+                    onLogin={goToLogin}
+                />
+            )}
 
 
             <div className={styles.page}>
                 <TopBar />
-                <Header key={controller.searchTerm} initialSearch={controller.searchTerm} wishlistCount={wishlistIds.length} onSearch={controller.search} />
+                <Header initialSearch={controller.searchTerm} realtimeSearch wishlistCount={wishlistIds.length} onSearch={controller.search} />
                 <Navbar
                     categories={categories.map((category) => ({ id: String(category.id), name: category.name }))}
                     publishers={publishers.map((publisher) => ({ id: String(publisher.id), name: publisher.name }))}

@@ -40,7 +40,13 @@ export const BookDetailPage: React.FC = () => {
     const initialFormat = searchParams.get('format') === 'rental' ? 'rental' : 'physical';
     const selection = useBookPurchaseSelection(purchaseData, initialFormat);
     const { toasts, notify, dismissToast } = useToastNotifications();
-    const { isSubmitting, submitPurchase } = useBookCartAction(notify);
+    const {
+        isSubmitting,
+        submitPurchase,
+        loginPromptOpen: cartLoginPromptOpen,
+        closeLoginPrompt: closeCartLoginPrompt,
+        goToLogin: goToCartLogin,
+    } = useBookCartAction(notify);
     const [purchaseBook, setPurchaseBook] = useState<ProductData | null>(null);
     const [activeTab, setActiveTab] = useState<'desc' | 'specs' | 'reviews'>('desc');
     const [reviewCounts, setReviewCounts] = useState<Record<number, number>>({});
@@ -166,6 +172,13 @@ export const BookDetailPage: React.FC = () => {
             />
             {!purchaseBook && <ToastNotification toasts={[...wishlist.toasts, ...toasts]} onClose={id => { wishlist.dismissToast(id); dismissToast(id); }} />}
             {purchaseBook && <BookPurchaseDialog key={purchaseBook.id} book={purchaseBook} isSubmitting={isSubmitting} onClose={() => setPurchaseBook(null)} onConfirm={submitPurchase}><ToastNotification toasts={toasts} onClose={dismissToast} /></BookPurchaseDialog>}
+            {cartLoginPromptOpen && (
+                <WishlistLoginPrompt
+                    title="Đăng nhập để lưu giỏ hàng trực tuyến"
+                    onClose={closeCartLoginPrompt}
+                    onLogin={goToCartLogin}
+                />
+            )}
             <TopBar />
             <Header wishlistCount={wishlist.wishlistCount} onSearch={term => navigate(`/?search=${encodeURIComponent(term)}`)} />
             <Navbar onSelectCategory={name => { const category = options.categories.find(item => item.name === name); if (category) navigate(`/?category=${category.id}`); }} onSelectPublisher={name => { const publisher = options.publishers.find(item => item.name === name); if (publisher) navigate(`/?publisher=${publisher.id}`); }} categories={options.categories.map(({ id, name }) => ({ id: String(id), name }))} publishers={options.publishers.map(({ id, name }) => ({ id: String(id), name }))} />
@@ -207,9 +220,10 @@ export const BookDetailPage: React.FC = () => {
                             </span>
                         </div>
 
-                        {bookData.status === 'selling' && bookData.isPhysicalAvailable && (
+                        {/* Chỉ hiện nhãn Hết hàng khi cả 3 hình thức đều không khả dụng, hoặc hiện trạng thái kho khi sách giấy còn hàng */}
+                        {bookData.status === 'selling' && (!hasAnyActiveFormat || hasPhysical) && (
                             <div style={{ margin: '10px 0 4px' }}>
-                                <StockAvailabilityBadge book={bookData} />
+                                <StockAvailabilityBadge book={bookData} isOutOfStockAll={!hasAnyActiveFormat} />
                             </div>
                         )}
 

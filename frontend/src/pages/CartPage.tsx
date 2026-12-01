@@ -7,10 +7,12 @@ import { CartItemCard } from '../components/common/CartItemCard';
 import { MoveLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { updateCart } from '../services/bookCartService';
-import { showAlertModal } from '../components/common/AlertModal';
+import ToastNotification from '../components/common/ToastNotification';
+import { useToastNotifications } from '../hooks/useToastNotifications';
 
 export const CartPage: React.FC = () => {
-    const { items, setItems, loading, error, updateItemQty, removeCartItem } = useCartData();
+    const { items, setItems, loading, error, reloadCart, updateItemQty, removeCartItem } = useCartData();
+    const { toasts, notify, dismissToast } = useToastNotifications();
     const [itemToDelete, setItemToDelete] = useState<number | null>(null);
 
     const allSelected = items.length > 0 && items.every((item) => item.isSelected);
@@ -50,7 +52,13 @@ export const CartPage: React.FC = () => {
 
         try {
             await updateItemQty(id, effectiveQty, newType, newDuration, newSelected);
-        } catch (e) {}
+        } catch (e) {
+            notify(
+                e instanceof Error ? e.message : 'Không thể cập nhật sản phẩm trong giỏ hàng.',
+                'error'
+            );
+            await reloadCart();
+        }
     };
 
     // Chọn hoặc bỏ chọn tất cả sản phẩm trong giỏ hàng
@@ -85,7 +93,7 @@ export const CartPage: React.FC = () => {
         const targetQty = item.quantity + delta;
         if (targetQty < 1) return;
         if (delta > 0 && item.stockQuantity !== undefined && targetQty > item.stockQuantity) {
-            showAlertModal(`Số lượng sách trong kho không đủ đáp ứng (Hiện còn: ${item.stockQuantity} cuốn)!`, 'Thông báo kho hàng');
+            notify(`Số lượng sách trong kho không đủ đáp ứng (Hiện còn: ${item.stockQuantity} cuốn)!`, 'error');
             return;
         }
         updateItemSettings(id, { quantity: targetQty });
@@ -111,14 +119,18 @@ export const CartPage: React.FC = () => {
         try {
             await removeCartItem(id);
         } catch (e) {
-            console.error(e);
+            notify(
+                e instanceof Error ? e.message : 'Không thể xóa sản phẩm khỏi giỏ hàng.',
+                'error'
+            );
+            await reloadCart();
         }
     };
 
     const handleCheckout = () => {
         const selectedItems = items.filter((i) => i.isSelected);
         if (selectedItems.length === 0) {
-            showAlertModal('Vui lòng chọn ít nhất một sản phẩm trong giỏ để tiếp tục đặt hàng!');
+            notify('Vui lòng chọn ít nhất một sản phẩm trong giỏ để tiếp tục đặt hàng!', 'error');
             return;
         }
         navigate('/checkout', { state: { selectedItems } });
@@ -132,6 +144,7 @@ export const CartPage: React.FC = () => {
 
     return (
         <div className={styles.cartBody}>
+            <ToastNotification toasts={toasts} onClose={dismissToast} />
             <TopBar />
             <Header />
 
