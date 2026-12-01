@@ -22,9 +22,15 @@ namespace AncientBook.API.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Staff")]
-        public async Task<IActionResult> GetPhysicalOrders([FromQuery] string? status = null, [FromQuery] string? searchKeyword = null)
+        public async Task<IActionResult> GetPhysicalOrders(
+            [FromQuery] string? status = null,
+            [FromQuery] string? searchKeyword = null,
+            [FromQuery] int? shipperId = null,
+            [FromQuery] DateTime? fromDate = null,
+            [FromQuery] DateTime? toDate = null,
+            [FromQuery] string? paymentMethod = null)
         {
-            var result = await _physicalOrderService.GetPhysicalOrdersAsync(status, searchKeyword);
+            var result = await _physicalOrderService.GetPhysicalOrdersAsync(status, searchKeyword, shipperId, fromDate, toDate, paymentMethod);
             return Ok(result);
         }
 
@@ -34,9 +40,14 @@ namespace AncientBook.API.Controllers
             [FromQuery] int pageIndex = 1,
             [FromQuery] int pageSize = 10,
             [FromQuery] string? status = null,
-            [FromQuery] string? searchKeyword = null)
+            [FromQuery] string? searchKeyword = null,
+            [FromQuery] int? shipperId = null,
+            [FromQuery] DateTime? fromDate = null,
+            [FromQuery] DateTime? toDate = null,
+            [FromQuery] string? paymentMethod = null)
         {
-            var result = await _physicalOrderService.GetPagedPhysicalOrdersAsync(pageIndex, pageSize, status, searchKeyword);
+            var result = await _physicalOrderService.GetPagedPhysicalOrdersAsync(
+                pageIndex, pageSize, status, searchKeyword, shipperId, fromDate, toDate, paymentMethod);
             return Ok(result);
         }
 
@@ -44,7 +55,7 @@ namespace AncientBook.API.Controllers
         [Authorize(Roles = "Member,Staff")]
         public async Task<IActionResult> GetOrderTracking(int orderId)
         {
-            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("UserId")?.Value;
             int? currentUserId = int.TryParse(userIdClaim, out var parsedId) ? parsedId : null;
             var role = User.FindFirst(ClaimTypes.Role)?.Value;
 

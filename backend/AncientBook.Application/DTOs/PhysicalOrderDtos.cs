@@ -12,6 +12,7 @@ namespace AncientBook.Application.DTOs
         public decimal FinalAmount { get; set; }
         public string ShippingAddress { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
+        public string PaymentMethod { get; set; } = "COD";
         public bool IsPaid { get; set; }
         public int? ShipperId { get; set; }
         public string? ShipperName { get; set; }
@@ -35,6 +36,7 @@ namespace AncientBook.Application.DTOs
         public bool IsCompleted { get; set; }
         public bool IsCurrent { get; set; }
         public DateTime? Timestamp { get; set; }
+        public string? ChangedBy { get; set; }
     }
 
     public class OrderTrackingDetailDto
@@ -47,6 +49,7 @@ namespace AncientBook.Application.DTOs
         public decimal SubTotal { get; set; }
         public decimal DiscountAmount { get; set; }
         public decimal FinalAmount { get; set; }
+        public string PaymentMethod { get; set; } = "COD";
         public bool IsPaid { get; set; }
         public int? ShipperId { get; set; }
         public string? ShipperName { get; set; }

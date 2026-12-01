@@ -15,6 +15,7 @@ namespace AncientBook.Application.DTOs
     {
         public int OrderId { get; set; }
         public int ShipperId { get; set; }
+        public string? Reason { get; set; }
     }
 
     public class UpdateShipperStatusDto

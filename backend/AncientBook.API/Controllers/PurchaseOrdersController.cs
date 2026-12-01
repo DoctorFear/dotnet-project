@@ -111,7 +111,9 @@ namespace AncientBook.API.Controllers
             try
             {
                 var actor = User?.Identity?.Name ?? "WarehouseStaff";
-                var success = await _purchaseOrderService.CancelPurchaseOrderAsync(id, dto.CancelReason, actor);
+                var userIdRaw = User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? User?.FindFirstValue("UserId");
+                int? cancelledByUserId = int.TryParse(userIdRaw, out var uid) ? uid : null;
+                var success = await _purchaseOrderService.CancelPurchaseOrderAsync(id, dto.CancelReason, actor, cancelledByUserId);
                 if (!success)
                 {
                     return NotFound(new { message = "Không tìm thấy phiếu nhập kho." });

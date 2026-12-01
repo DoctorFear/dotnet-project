@@ -199,26 +199,26 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                         >
                                             <Eye size={13} /> Chi tiết & Kiểm nhận
                                         </button>
-                                        {po.status !== 'Approved' && po.status !== 'Received' && po.status !== 'Cancelled' && (
-                                            <>
-                                                <button
-                                                    type="button"
-                                                    className={`${styles.btnTable} ${styles.success}`}
-                                                    onClick={() => openInspectPoModal(po)}
-                                                >
-                                                    <CheckCircle2 size={13} /> Duyệt nhập kho
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`${styles.btnTable} ${styles.danger}`}
-                                                    onClick={() => {
-                                                        setCancellingPo(po);
-                                                        setCancelReasonText('');
-                                                    }}
-                                                >
-                                                    <XCircle size={13} /> Hủy phiếu
-                                                </button>
-                                            </>
+                                        {po.status === 'Pending' && (
+                                            <button
+                                                type="button"
+                                                className={`${styles.btnTable} ${styles.success}`}
+                                                onClick={() => openInspectPoModal(po)}
+                                            >
+                                                <CheckCircle2 size={13} /> Duyệt nhập kho
+                                            </button>
+                                        )}
+                                        {(po.status === 'Pending' || po.status === 'Draft') && (
+                                            <button
+                                                type="button"
+                                                className={`${styles.btnTable} ${styles.danger}`}
+                                                onClick={() => {
+                                                    setCancellingPo(po);
+                                                    setCancelReasonText('');
+                                                }}
+                                            >
+                                                <XCircle size={13} /> Hủy phiếu
+                                            </button>
                                         )}
                                     </div>
                                 </td>
@@ -254,11 +254,13 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                         value={poFormSupplierId}
                                         onChange={(e) => setPoFormSupplierId(Number(e.target.value))}
                                     >
-                                        {suppliers.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                #{s.id} - {s.name} ({s.status})
-                                            </option>
-                                        ))}
+                                        {suppliers
+                                            .filter((s) => s.status === 'Active')
+                                            .map((s) => (
+                                                <option key={s.id} value={s.id}>
+                                                    #{s.id} - {s.name}
+                                                </option>
+                                            ))}
                                     </select>
                                 </div>
                                 <div className={styles.formGroup}>
@@ -286,16 +288,20 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                     <button
                                         type="button"
                                         className={styles.btnTable}
-                                        onClick={() =>
+                                        disabled={poFormItems.length >= books.length}
+                                        onClick={() => {
+                                            const selectedIds = new Set(poFormItems.map((x) => x.bookId));
+                                            const nextBook = books.find((b) => !selectedIds.has(b.id));
+                                            if (!nextBook) return;
                                             setPoFormItems([
                                                 ...poFormItems,
                                                 {
-                                                    bookId: books[0]?.id ?? 1,
+                                                    bookId: nextBook.id,
                                                     orderedQuantity: 10,
-                                                    unitPrice: books[0]?.physicalPrice ?? 85000,
+                                                    unitPrice: nextBook.physicalPrice > 0 ? nextBook.physicalPrice : 85000,
                                                 },
-                                            ])
-                                        }
+                                            ]);
+                                        }}
                                     >
                                         <Plus size={12} /> Thêm dòng sách
                                     </button>
@@ -313,16 +319,21 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                                 next[idx] = {
                                                     ...next[idx],
                                                     bookId,
-                                                    unitPrice: found ? found.physicalPrice : next[idx].unitPrice,
+                                                    unitPrice: found && found.physicalPrice > 0 ? found.physicalPrice : next[idx].unitPrice,
                                                 };
                                                 setPoFormItems(next);
                                             }}
                                         >
-                                            {books.map((b) => (
-                                                <option key={b.id} value={b.id}>
-                                                    #{b.id} - {b.title} (Tồn: {b.stockCount})
-                                                </option>
-                                            ))}
+                                            {books.map((b) => {
+                                                const isPickedElsewhere = poFormItems.some(
+                                                    (other, otherIdx) => otherIdx !== idx && other.bookId === b.id
+                                                );
+                                                return (
+                                                    <option key={b.id} value={b.id} disabled={isPickedElsewhere}>
+                                                        #{b.id} - {b.title} (Tồn: {b.stockCount}){isPickedElsewhere ? ' [Đã chọn]' : ''}
+                                                    </option>
+                                                );
+                                            })}
                                         </select>
                                         <input
                                             type="number"
@@ -338,7 +349,7 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                         />
                                         <input
                                             type="number"
-                                            min={0}
+                                            min={1}
                                             className={styles.formControl}
                                             value={item.unitPrice}
                                             onChange={(e) => {
@@ -439,9 +450,7 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                 </thead>
                                 <tbody>
                                     {inspectingPo.items.map((item) => {
-                                        const canEdit =
-                                            inspectingPo.status !== 'Approved' &&
-                                            inspectingPo.status !== 'Cancelled';
+                                        const canEdit = inspectingPo.status === 'Pending';
                                         const currentQty =
                                             receivedQtyMap[item.bookId] !== undefined
                                                 ? receivedQtyMap[item.bookId]
@@ -486,7 +495,7 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                 </tbody>
                             </table>
 
-                            {inspectingPo.status !== 'Approved' && inspectingPo.status !== 'Cancelled' && (
+                            {inspectingPo.status === 'Pending' && (
                                 <div className={styles.formGroupFull}>
                                     <label className={styles.formLabel}>Ghi chú kiểm nhận khi duyệt kho</label>
                                     <input
@@ -506,7 +515,7 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                             >
                                 Đóng
                             </button>
-                            {inspectingPo.status !== 'Approved' && inspectingPo.status !== 'Cancelled' && (
+                            {inspectingPo.status === 'Pending' && (
                                 <button
                                     type="button"
                                     className={styles.btnSuccess}

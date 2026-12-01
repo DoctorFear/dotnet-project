@@ -34,13 +34,14 @@ export const AuditLogFilterBar: React.FC<AuditLogFilterBarProps> = ({
         setSearchTerm(keyword);
     }, [keyword]);
 
-    // Debounce tìm kiếm 300ms
+    // Debounce tìm kiếm 300ms (chỉ kích hoạt khi thực sự thay đổi so với keyword hiện tại)
     useEffect(() => {
+        if (searchTerm === keyword) return;
         const timer = setTimeout(() => {
             onKeywordChange(searchTerm);
         }, 300);
         return () => clearTimeout(timer);
-    }, [searchTerm, onKeywordChange]);
+    }, [searchTerm, keyword, onKeywordChange]);
 
     return (
         <div className={styles.panelHeader}>
@@ -70,7 +71,7 @@ export const AuditLogFilterBar: React.FC<AuditLogFilterBarProps> = ({
                         <option value="Admin">Admin</option>
                         <option value="Staff">Nhân viên (Staff)</option>
                         <option value="Shipper">Giao hàng (Shipper)</option>
-                        <option value="Customer">Khách hàng</option>
+                        <option value="Member">Khách hàng (Member)</option>
                         <option value="System">Hệ thống</option>
                     </select>
 

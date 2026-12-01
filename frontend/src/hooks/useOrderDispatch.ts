@@ -6,17 +6,12 @@ import type {
     ShipperDto,
 } from '../types/shipper';
 
-// Các trạng thái đơn hàng KHÔNG THỂ gán Shipper (đã kết thúc hoặc chưa duyệt hoàn trả)
-const NON_ASSIGNABLE_STATUSES = new Set([
-    'completed',
-    'failed',
-    'returned',
-    'returnrequested',
-]);
+// Chỉ các trạng thái đã đóng gói xong (Prepared) hoặc đã duyệt hoàn trả (ReturnApproved) mới được điều phối gán/đổi/hủy gán Shipper
+const ASSIGNABLE_STATUSES = new Set(['prepared', 'returnapproved']);
 
 export const isAssignableOrderStatus = (status: string): boolean => {
     const normalized = (status || '').trim().toLowerCase();
-    return !NON_ASSIGNABLE_STATUSES.has(normalized);
+    return ASSIGNABLE_STATUSES.has(normalized);
 };
 
 export const useOrderDispatch = (isActive: boolean) => {

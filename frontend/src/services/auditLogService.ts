@@ -15,6 +15,9 @@ export const auditLogService = {
         if (filter.module) {
             params.append('Module', filter.module);
         }
+        if (filter.role) {
+            params.append('Role', filter.role);
+        }
         if (filter.fromDate) {
             params.append('FromDate', filter.fromDate);
         }

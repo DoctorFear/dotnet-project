@@ -43,6 +43,10 @@ namespace AncientBook.Application.Services
 
         public async Task<List<InventoryStockDto>> GetAllInventoryStocksAsync()
         {
+            var setting = await _systemSettingRepository.GetByKeyAsync("LOW_STOCK_THRESHOLD")
+                       ?? await _systemSettingRepository.GetByKeyAsync("LowStockThreshold");
+            int defaultThreshold = setting != null && int.TryParse(setting.SettingValue, out var val) && val > 0 ? val : 5;
+
             var books = await _bookRepository.GetAllAsync();
             var inventories = await _inventoryRepository.GetAllAsync();
             var invDict = inventories.ToDictionary(i => i.BookId, i => i);
@@ -59,7 +63,7 @@ namespace AncientBook.Application.Services
                         Isbn = b.Isbn,
                         PhysicalPrice = b.PhysicalPrice,
                         QuantityOnHand = inv?.QuantityOnHand ?? b.StockCount,
-                        ReorderLevel = inv?.ReorderLevel ?? 5,
+                        ReorderLevel = inv?.ReorderLevel ?? defaultThreshold,
                         LastUpdated = inv?.LastUpdated ?? b.UpdatedAt ?? b.CreatedAt
                     };
                 })
@@ -68,9 +72,10 @@ namespace AncientBook.Application.Services
 
         public async Task<List<StockAlertDto>> CheckAndGenerateStockAlertsAsync()
         {
-            var setting = await _systemSettingRepository.GetByKeyAsync("LowStockThreshold")
+            var setting = await _systemSettingRepository.GetByKeyAsync("LOW_STOCK_THRESHOLD")
+                       ?? await _systemSettingRepository.GetByKeyAsync("LowStockThreshold")
                        ?? await _systemSettingRepository.GetByKeyAsync("DefaultMinThreshold");
-            int defaultThreshold = setting != null && int.TryParse(setting.SettingValue, out var val) ? val : 10;
+            int defaultThreshold = setting != null && int.TryParse(setting.SettingValue, out var val) && val > 0 ? val : 5;
 
             var inventories = await _inventoryRepository.GetAllAsync();
             var alertsToCreate = new List<StockAlert>();

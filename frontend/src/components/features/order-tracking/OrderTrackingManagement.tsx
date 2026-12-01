@@ -14,6 +14,7 @@ import {
     BookOpen,
 } from 'lucide-react';
 import { useOrderTracking } from '../../../hooks/useOrderTracking';
+import { useUser } from '../../../context/UserContext';
 import styles from '../../../pages/OrderTrackingPage.module.css';
 
 const statusLabels: Record<string, string> = {
@@ -28,9 +29,22 @@ const statusLabels: Record<string, string> = {
     Returned: 'Đã hoàn trả',
 };
 
+const getPaymentMethodLabel = (method?: string): string => {
+    const normalized = (method || 'COD').trim().toUpperCase();
+    if (normalized === 'COD') return 'Thanh toán khi nhận hàng (COD)';
+    if (normalized === 'MOMO') return 'Ví điện tử MoMo';
+    if (normalized === 'SEPAY' || normalized === 'VIETQR' || normalized === 'BANKTRANSFER') {
+        return 'Chuyển khoản QR (SePay)';
+    }
+    return method || 'COD';
+};
+
 export const OrderTrackingManagement: React.FC = () => {
+    const { user } = useUser();
     const { orderIdInput, setOrderIdInput, tracking, recentOrders, loading, error, handleSearch } =
         useOrderTracking();
+
+    const isStaff = user?.role === 'Staff';
 
     const getStatusBadgeClass = (status: string) => {
         if (status === 'Completed') return styles.statusCompleted;
@@ -54,11 +68,13 @@ export const OrderTrackingManagement: React.FC = () => {
                         đơn theo thời gian thực
                     </p>
                 </div>
-                <div className={styles.heroActions}>
-                    <Link to="/staff/warehouse" className={styles.btnHeroAdmin}>
-                        <Warehouse size={16} /> Mở Quản lý Kho & Điều phối (Staff)
-                    </Link>
-                </div>
+                {isStaff && (
+                    <div className={styles.heroActions}>
+                        <Link to="/staff/warehouse" className={styles.btnHeroAdmin}>
+                            <Warehouse size={16} /> Mở Quản lý Kho & Điều phối (Staff)
+                        </Link>
+                    </div>
+                )}
             </section>
 
             {/* Khung tìm kiếm mã vận đơn */}
@@ -176,6 +192,11 @@ export const OrderTrackingManagement: React.FC = () => {
                                         {new Date(step.timestamp).toLocaleString('vi-VN')}
                                     </div>
                                 )}
+                                {step.changedBy && (
+                                    <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                                        Thực hiện: {step.changedBy}
+                                    </div>
+                                )}
                             </div>
                         ))}
                     </div>
@@ -191,13 +212,17 @@ export const OrderTrackingManagement: React.FC = () => {
                                 <strong>{tracking.shippingAddress}</strong>
                             </div>
                             <div className={styles.infoRow}>
+                                <span>Phương thức thanh toán:</span>
+                                <strong>{getPaymentMethodLabel(tracking.paymentMethod)}</strong>
+                            </div>
+                            <div className={styles.infoRow}>
                                 <span>Trạng thái thanh toán:</span>
                                 <strong style={{ color: tracking.isPaid ? '#15803d' : '#d97706' }}>
                                     <CreditCard
                                         size={14}
                                         style={{ verticalAlign: 'middle', marginRight: 4 }}
                                     />
-                                    {tracking.isPaid ? 'Đã thanh toán' : 'Thanh toán khi nhận hàng (COD)'}
+                                    {tracking.isPaid ? 'Đã thanh toán' : 'Chưa thanh toán'}
                                 </strong>
                             </div>
                         </div>
@@ -225,7 +250,11 @@ export const OrderTrackingManagement: React.FC = () => {
                                 </>
                             ) : (
                                 <div style={{ fontSize: 13, color: '#5b6e99', paddingTop: 4 }}>
-                                    Đơn hàng đang được chuẩn bị tại kho và chờ điều phối viên phân công Shipper.
+                                    {tracking.status === 'Completed'
+                                        ? 'Đơn hàng đã giao thành công. Thông tin liên hệ Shipper được ẩn để bảo mật.'
+                                        : tracking.status === 'Prepared'
+                                          ? 'Đơn hàng đã đóng gói xong. Thông tin liên hệ Shipper sẽ hiển thị khi đơn chuyển sang trạng thái Đang giao.'
+                                          : 'Đơn hàng đang được xử lý tại kho hoặc chưa ở trạng thái giao hàng.'}
                                 </div>
                             )}
                         </div>

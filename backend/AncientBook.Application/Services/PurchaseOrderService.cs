@@ -78,15 +78,20 @@ namespace AncientBook.Application.Services
                 throw new InvalidOperationException($"Nhà cung cấp '{supplier.Name}' đã ngừng hợp tác, không thể lập phiếu nhập mới.");
             }
 
+            if (dto.Items.GroupBy(i => i.BookId).Any(g => g.Count() > 1))
+            {
+                throw new InvalidOperationException("Không được chọn trùng cùng một đầu sách trong phiếu nhập kho.");
+            }
+
             foreach (var item in dto.Items)
             {
                 if (item.OrderedQuantity <= 0)
                 {
                     throw new InvalidOperationException("Số lượng đặt nhập của mỗi đầu sách phải lớn hơn 0.");
                 }
-                if (item.UnitPrice < 0)
+                if (item.UnitPrice <= 0)
                 {
-                    throw new InvalidOperationException("Đơn giá nhập không được âm.");
+                    throw new InvalidOperationException("Đơn giá nhập của mỗi đầu sách phải lớn hơn 0.");
                 }
             }
 
@@ -133,6 +138,21 @@ namespace AncientBook.Application.Services
                 throw new InvalidOperationException("Phiếu nhập kho phải có ít nhất một đầu sách.");
             }
 
+            var supplier = await _supplierRepository.GetByIdAsync(dto.SupplierId);
+            if (supplier == null)
+            {
+                throw new KeyNotFoundException("Không tìm thấy nhà cung cấp.");
+            }
+            if (!string.Equals(supplier.Status, "Active", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Nhà cung cấp '{supplier.Name}' đã ngừng hợp tác, không thể chọn cho phiếu nhập.");
+            }
+
+            if (dto.Items.GroupBy(i => i.BookId).Any(g => g.Count() > 1))
+            {
+                throw new InvalidOperationException("Không được chọn trùng cùng một đầu sách trong phiếu nhập kho.");
+            }
+
             po.SupplierId = dto.SupplierId;
             po.Notes = dto.Notes?.Trim() ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(dto.Status) &&
@@ -148,6 +168,10 @@ namespace AncientBook.Application.Services
                 if (item.OrderedQuantity <= 0)
                 {
                     throw new InvalidOperationException("Số lượng đặt nhập phải lớn hơn 0.");
+                }
+                if (item.UnitPrice <= 0)
+                {
+                    throw new InvalidOperationException("Đơn giá nhập phải lớn hơn 0.");
                 }
 
                 po.Items.Add(new PurchaseOrderItem
@@ -191,6 +215,11 @@ namespace AncientBook.Application.Services
             if (string.Equals(po.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException("Không thể duyệt phiếu nhập kho đã bị hủy.");
+            }
+
+            if (string.Equals(po.Status, "Draft", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Phiếu nhập đang ở trạng thái Bản nháp (Draft). Vui lòng gửi duyệt trước khi duyệt nhập kho.");
             }
 
             var receivedMap = dto?.ReceivedItems?
@@ -285,7 +314,7 @@ namespace AncientBook.Application.Services
                 {
                     UserId = approvedByUserId,
                     Action = "PurchaseOrderApproved",
-                    Module = "Warehouse",
+                    Module = "INVENTORY",
                     EntityName = "PurchaseOrder",
                     RecordId = po.Id.ToString(),
                     OldValues = JsonSerializer.Serialize(new { Status = oldStatus }),
@@ -311,7 +340,8 @@ namespace AncientBook.Application.Services
             var po = await _purchaseOrderRepository.GetByIdAsync(id);
             if (po == null) return false;
 
-            if (string.Equals(po.Status, "Approved", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(po.Status, "Approved", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(po.Status, "Received", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException("Phiếu nhập đã được duyệt nhập kho, không thể hủy.");
             }
@@ -321,11 +351,26 @@ namespace AncientBook.Application.Services
                 throw new InvalidOperationException("Vui lòng nhập lý do hủy phiếu nhập.");
             }
 
+            var oldStatus = po.Status;
             po.Status = "Cancelled";
             po.CancelReason = cancelReason.Trim();
             po.UpdatedBy = cancelledBy;
 
             _purchaseOrderRepository.Update(po);
+
+            await _auditLogRepository.AddAsync(new AuditLog
+            {
+                UserId = cancelledByUserId,
+                Action = "PurchaseOrderCancelled",
+                Module = "INVENTORY",
+                EntityName = "PurchaseOrder",
+                RecordId = po.Id.ToString(),
+                OldValues = JsonSerializer.Serialize(new { Status = oldStatus }),
+                NewValues = JsonSerializer.Serialize(new { Status = po.Status, CancelReason = po.CancelReason }),
+                Details = $"Hủy phiếu nhập kho {po.Code} ({cancelledBy}). Lý do: {po.CancelReason}",
+                Timestamp = TimeZoneHelper.GetVietnamTime()
+            });
+
             await _purchaseOrderRepository.SaveChangesAsync();
             return true;
         }

@@ -153,6 +153,12 @@ namespace AncientBook.Application.Services
 
             if (!string.Equals(shipper.Status, "Active", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Shipper {shipper.Name} hiện đang ở trạng thái '{shipper.Status}', không thể nhận đơn mới.");
+            if (shipper.UserId.HasValue)
+            {
+                var shipperUser = await _db.Set<User>().AsNoTracking().FirstOrDefaultAsync(u => u.Id == shipper.UserId.Value);
+                if (shipperUser != null && (!shipperUser.IsActive || shipperUser.Role != UserRole.Shipper))
+                    throw new InvalidOperationException($"Tài khoản của Shipper {shipper.Name} hiện đang bị khóa hoặc không còn vai trò Shipper.");
+            }
             if (order.Status is not (OrderStatus.Prepared or OrderStatus.ReturnApproved))
                 throw new InvalidOperationException(
                     "Chỉ phân công đơn đã đóng gói xong hoặc đơn hoàn trả đã được duyệt.");
@@ -161,20 +167,24 @@ namespace AncientBook.Application.Services
                 await transaction.CommitAsync();
                 return true;
             }
-            if (order.ShipperId.HasValue)
-                throw new InvalidOperationException("Đơn đã được phân công. Hãy hủy phân công cũ trước khi chọn Shipper khác.");
+
+            var previousShipperId = order.ShipperId;
+            if (previousShipperId.HasValue)
+            {
+                await WorkflowSupport.LockShipperAsync(_db, previousShipperId.Value);
+            }
 
             var activeCount = await _db.Set<Order>().CountAsync(item => item.ShipperId == dto.ShipperId
-                && item.Status != OrderStatus.Completed && item.Status != OrderStatus.Failed
-                && item.Status != OrderStatus.Returned);
+                && (item.Status == OrderStatus.Prepared || item.Status == OrderStatus.Shipping || item.Status == OrderStatus.ReturnApproved));
             if (activeCount >= shipper.MaxConcurrentOrders)
                 throw new InvalidOperationException($"Shipper {shipper.Name} đã đạt giới hạn nhận {shipper.MaxConcurrentOrders} đơn hàng cùng lúc.");
 
             order.ShipperId = dto.ShipperId;
             order.UpdatedBy = actorUserId.HasValue ? $"Staff:{actorUserId}" : "Staff";
-            WorkflowSupport.Audit(_db, "ShipperAssigned", "Order", order.Id,
-                new { ShipperId = (int?)null, order.Status },
-                new { order.ShipperId, ShipperName = shipper.Name, order.Status }, actorUserId);
+            var actionName = previousShipperId.HasValue ? "ShipperReassigned" : "ShipperAssigned";
+            WorkflowSupport.Audit(_db, actionName, "Order", order.Id,
+                new { ShipperId = previousShipperId, order.Status },
+                new { order.ShipperId, ShipperName = shipper.Name, order.Status, Reason = dto.Reason?.Trim() }, actorUserId);
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
             return true;

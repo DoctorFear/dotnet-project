@@ -6,13 +6,28 @@ using AncientBook.Application.DTOs;
 using AncientBook.Application.Interfaces;
 using AncientBook.Domain.Entities;
 using AncientBook.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 
 namespace AncientBook.Application.Services
 {
     public interface IPhysicalOrderService
     {
-        Task<List<PhysicalOrderSummaryDto>> GetPhysicalOrdersAsync(string? status, string? searchKeyword);
-        Task<PagedPhysicalOrdersResponseDto> GetPagedPhysicalOrdersAsync(int pageIndex, int pageSize, string? status, string? searchKeyword = null);
+        Task<List<PhysicalOrderSummaryDto>> GetPhysicalOrdersAsync(
+            string? status,
+            string? searchKeyword,
+            int? shipperId = null,
+            DateTime? fromDate = null,
+            DateTime? toDate = null,
+            string? paymentMethod = null);
+        Task<PagedPhysicalOrdersResponseDto> GetPagedPhysicalOrdersAsync(
+            int pageIndex,
+            int pageSize,
+            string? status,
+            string? searchKeyword = null,
+            int? shipperId = null,
+            DateTime? fromDate = null,
+            DateTime? toDate = null,
+            string? paymentMethod = null);
         Task<OrderTrackingDetailDto?> GetOrderTrackingAsync(int orderId, int? currentUserId = null, string? role = null);
         Task<bool> UpdateOrderStatusAsync(int orderId, string newStatus);
     }
@@ -22,28 +37,61 @@ namespace AncientBook.Application.Services
         private readonly IOrderRepository _orderRepository;
         private readonly IUserRepository _userRepository;
         private readonly IBookRepository _bookRepository;
+        private readonly IWorkflowDbContext _db;
 
         public PhysicalOrderService(
             IOrderRepository orderRepository,
             IUserRepository userRepository,
-            IBookRepository bookRepository)
+            IBookRepository bookRepository,
+            IWorkflowDbContext db)
         {
             _orderRepository = orderRepository;
             _userRepository = userRepository;
             _bookRepository = bookRepository;
+            _db = db;
         }
 
-        public async Task<List<PhysicalOrderSummaryDto>> GetPhysicalOrdersAsync(string? status, string? searchKeyword)
+        public async Task<List<PhysicalOrderSummaryDto>> GetPhysicalOrdersAsync(
+            string? status,
+            string? searchKeyword,
+            int? shipperId = null,
+            DateTime? fromDate = null,
+            DateTime? toDate = null,
+            string? paymentMethod = null)
         {
             var orders = await _orderRepository.GetAllAsync();
             var users = await _userRepository.GetAllAsync();
             var userDict = users.ToDictionary(u => u.Id, u => u.FullName);
 
-            var query = orders.AsEnumerable();
+            // Chỉ lấy các đơn hàng có ít nhất 1 sản phẩm sách vật lý (loại bỏ đơn thuần E-Book/Thuê)
+            var query = orders
+                .Where(o => o.OrderItems != null && o.OrderItems.Any(i => i.PurchaseType == PurchaseType.Physical));
 
             if (!string.IsNullOrWhiteSpace(status))
             {
                 query = query.Where(o => o.Status.ToString().Equals(status.Trim(), StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (shipperId.HasValue)
+            {
+                query = query.Where(o => o.ShipperId == shipperId.Value);
+            }
+
+            if (fromDate.HasValue)
+            {
+                query = query.Where(o => o.OrderDate >= fromDate.Value.Date);
+            }
+
+            if (toDate.HasValue)
+            {
+                var endOfDay = toDate.Value.Date.AddDays(1).AddTicks(-1);
+                query = query.Where(o => o.OrderDate <= endOfDay);
+            }
+
+            if (!string.IsNullOrWhiteSpace(paymentMethod))
+            {
+                var pm = paymentMethod.Trim();
+                query = query.Where(o => string.Equals(o.PaymentMethod, pm, StringComparison.OrdinalIgnoreCase));
             }
 
             if (!string.IsNullOrWhiteSpace(searchKeyword))
@@ -66,18 +114,27 @@ namespace AncientBook.Application.Services
                     FinalAmount = o.FinalAmount,
                     ShippingAddress = o.ShippingAddress,
                     Status = o.Status.ToString(),
+                    PaymentMethod = o.PaymentMethod,
                     IsPaid = o.IsPaid,
                     ShipperId = o.ShipperId,
                     ShipperName = o.Shipper?.Name
                 }).ToList();
         }
 
-        public async Task<PagedPhysicalOrdersResponseDto> GetPagedPhysicalOrdersAsync(int pageIndex, int pageSize, string? status, string? searchKeyword = null)
+        public async Task<PagedPhysicalOrdersResponseDto> GetPagedPhysicalOrdersAsync(
+            int pageIndex,
+            int pageSize,
+            string? status,
+            string? searchKeyword = null,
+            int? shipperId = null,
+            DateTime? fromDate = null,
+            DateTime? toDate = null,
+            string? paymentMethod = null)
         {
             if (pageIndex < 1) pageIndex = 1;
             if (pageSize < 1) pageSize = 10;
 
-            var filtered = await GetPhysicalOrdersAsync(status, searchKeyword);
+            var filtered = await GetPhysicalOrdersAsync(status, searchKeyword, shipperId, fromDate, toDate, paymentMethod);
             return new PagedPhysicalOrdersResponseDto
             {
                 TotalCount = filtered.Count,
@@ -92,15 +149,23 @@ namespace AncientBook.Application.Services
             var order = await _orderRepository.GetByIdAsync(orderId);
             if (order == null) return null;
 
-            if (string.Equals(role, "Member", StringComparison.OrdinalIgnoreCase) && order.UserId != currentUserId)
+            bool isMember = string.Equals(role, "Member", StringComparison.OrdinalIgnoreCase);
+            if (isMember && order.UserId != currentUserId)
             {
                 throw new UnauthorizedAccessException("Bạn không có quyền theo dõi đơn hàng này.");
+            }
+
+            // Nếu là đơn thuần E-Book (không có sách vật lý) thì không thuộc vận đơn vật lý
+            var physicalItems = order.OrderItems.Where(i => i.PurchaseType == PurchaseType.Physical).ToList();
+            if (!physicalItems.Any())
+            {
+                return null;
             }
 
             var books = await _bookRepository.GetAllAsync();
             var bookDict = books.ToDictionary(b => b.Id, b => b);
 
-            var items = order.OrderItems.Select(i => new PhysicalOrderItemDto
+            var items = physicalItems.Select(i => new PhysicalOrderItemDto
             {
                 BookId = i.BookId,
                 BookTitle = bookDict.ContainsKey(i.BookId) ? bookDict[i.BookId].Title : string.Empty,
@@ -108,6 +173,15 @@ namespace AncientBook.Application.Services
                 Quantity = i.Quantity,
                 UnitPrice = i.UnitPrice
             }).ToList();
+
+            var histories = await _db.Set<OrderStatusHistory>()
+                .AsNoTracking()
+                .Where(h => h.OrderId == order.Id)
+                .OrderBy(h => h.ChangedAt)
+                .ToListAsync();
+
+            // UC25 BR02/BR03: Chỉ hiển thị thông tin liên hệ Shipper cho Khách hàng khi đơn đang ở trạng thái Đang giao (Shipping)
+            bool canSeeShipperInfo = !isMember || order.Status == OrderStatus.Shipping;
 
             return new OrderTrackingDetailDto
             {
@@ -119,12 +193,13 @@ namespace AncientBook.Application.Services
                 SubTotal = order.SubTotal,
                 DiscountAmount = order.DiscountAmount,
                 FinalAmount = order.FinalAmount,
+                PaymentMethod = order.PaymentMethod,
                 IsPaid = order.IsPaid,
-                ShipperId = order.ShipperId,
-                ShipperName = order.Shipper?.Name,
-                ShipperPhone = order.Shipper?.Phone,
+                ShipperId = canSeeShipperInfo ? order.ShipperId : null,
+                ShipperName = canSeeShipperInfo ? order.Shipper?.Name : null,
+                ShipperPhone = canSeeShipperInfo ? order.Shipper?.Phone : null,
                 Items = items,
-                Timeline = BuildOrderTimeline(order)
+                Timeline = BuildOrderTimeline(order, histories, includeActor: !isMember)
             };
         }
 
@@ -149,8 +224,15 @@ namespace AncientBook.Application.Services
             return true;
         }
 
-        private static List<OrderTimelineStepDto> BuildOrderTimeline(Order order)
+        private static List<OrderTimelineStepDto> BuildOrderTimeline(
+            Order order,
+            List<OrderStatusHistory> histories,
+            bool includeActor)
         {
+            var historyByStatus = histories
+                .GroupBy(h => h.ToStatus)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.ChangedAt).First());
+
             var standardSteps = new (OrderStatus Status, string Title, string Description)[]
             {
                 (OrderStatus.Pending, "Chờ xác nhận", "Đơn hàng đã được tiếp nhận và đang chờ xác nhận."),
@@ -166,8 +248,17 @@ namespace AncientBook.Application.Services
             foreach (var step in standardSteps)
             {
                 int stepVal = (int)step.Status;
-                bool isCompleted = order.Status != OrderStatus.Failed && currentOrderValue >= stepVal;
+                historyByStatus.TryGetValue(step.Status, out var matchedHistory);
+
+                bool isCompleted = order.Status == OrderStatus.Failed
+                    ? (step.Status == OrderStatus.Pending || matchedHistory != null)
+                    : currentOrderValue >= stepVal;
                 bool isCurrent = order.Status == step.Status;
+
+                DateTime? timestamp = matchedHistory?.ChangedAt
+                    ?? (step.Status == OrderStatus.Pending
+                        ? order.OrderDate
+                        : (isCurrent ? (order.UpdatedAt ?? order.OrderDate) : null));
 
                 timeline.Add(new OrderTimelineStepDto
                 {
@@ -176,28 +267,32 @@ namespace AncientBook.Application.Services
                     Description = step.Description,
                     IsCompleted = isCompleted,
                     IsCurrent = isCurrent,
-                    Timestamp = step.Status == OrderStatus.Pending
-                        ? order.OrderDate
-                        : (isCurrent ? (order.UpdatedAt ?? order.OrderDate) : null)
+                    Timestamp = timestamp,
+                    ChangedBy = includeActor ? matchedHistory?.ChangedBy : null
                 });
             }
 
             if (order.Status == OrderStatus.Failed)
             {
+                historyByStatus.TryGetValue(OrderStatus.Failed, out var failedHistory);
                 timeline.Add(new OrderTimelineStepDto
                 {
                     StepCode = OrderStatus.Failed.ToString(),
                     Title = "Đã hủy / Giao thất bại",
-                    Description = "Đơn hàng đã bị hủy hoặc giao không thành công.",
+                    Description = !string.IsNullOrWhiteSpace(failedHistory?.Note)
+                        ? failedHistory.Note
+                        : "Đơn hàng đã bị hủy hoặc giao không thành công.",
                     IsCompleted = true,
                     IsCurrent = true,
-                    Timestamp = order.UpdatedAt ?? order.OrderDate
+                    Timestamp = failedHistory?.ChangedAt ?? order.UpdatedAt ?? order.OrderDate,
+                    ChangedBy = includeActor ? failedHistory?.ChangedBy : null
                 });
             }
             else if (order.Status == OrderStatus.ReturnRequested ||
                      order.Status == OrderStatus.ReturnApproved ||
                      order.Status == OrderStatus.Returned)
             {
+                historyByStatus.TryGetValue(order.Status, out var returnHistory);
                 timeline.Add(new OrderTimelineStepDto
                 {
                     StepCode = order.Status.ToString(),
@@ -208,10 +303,13 @@ namespace AncientBook.Application.Services
                         OrderStatus.Returned => "Đã hoàn trả thành công",
                         _ => order.Status.ToString()
                     },
-                    Description = "Tiến trình xử lý yêu cầu hoàn trả đơn hàng vật lý.",
+                    Description = !string.IsNullOrWhiteSpace(returnHistory?.Note)
+                        ? returnHistory.Note
+                        : "Tiến trình xử lý yêu cầu hoàn trả đơn hàng vật lý.",
                     IsCompleted = true,
                     IsCurrent = true,
-                    Timestamp = order.UpdatedAt ?? order.OrderDate
+                    Timestamp = returnHistory?.ChangedAt ?? order.UpdatedAt ?? order.OrderDate,
+                    ChangedBy = includeActor ? returnHistory?.ChangedBy : null
                 });
             }
 

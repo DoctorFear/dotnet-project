@@ -86,6 +86,7 @@ namespace AncientBook.Infrastructure.Persistence.Repositories
         {
             return await _context.Orders
                 .Include(o => o.Shipper)
+                .Include(o => o.OrderItems)
                 .AsNoTracking()
                 .ToListAsync();
         }

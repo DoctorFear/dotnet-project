@@ -27,6 +27,9 @@ const getEntityDisplayName = (entityName: string): string => {
         case 'suppliers':
         case 'supplier':
             return 'Nhà cung cấp';
+        case 'purchaseorder':
+        case 'purchaseorders':
+            return 'Phiếu nhập kho';
         case 'inventory':
         case 'warehouse':
             return 'Tồn kho';
@@ -44,6 +47,34 @@ const getEntityDisplayName = (entityName: string): string => {
     }
 };
 
+// Chuyển giá trị JSON lồng nhau thành chuỗi dễ đọc (tránh [object Object])
+const formatJsonValue = (v: unknown): string => {
+    if (v === null || v === undefined) return '—';
+    if (Array.isArray(v)) {
+        if (v.length === 0) return '[]';
+        return v
+            .map((item) => {
+                if (item && typeof item === 'object') {
+                    const obj = item as Record<string, unknown>;
+                    if ('BookId' in obj && 'StockBefore' in obj && 'StockAfter' in obj) {
+                        return `Sách #${obj.BookId}: +${obj.QuantityChange ?? 0} (${obj.StockBefore} → ${obj.StockAfter})`;
+                    }
+                    return Object.entries(obj)
+                        .map(([k, val]) => `${k}: ${formatJsonValue(val)}`)
+                        .join(', ');
+                }
+                return String(item);
+            })
+            .join('; ');
+    }
+    if (typeof v === 'object') {
+        return Object.entries(v as Record<string, unknown>)
+            .map(([k, val]) => `${k}: ${formatJsonValue(val)}`)
+            .join(', ');
+    }
+    return String(v);
+};
+
 // Format giá trị hiển thị Trước / Sau
 const renderValue = (val: string | null | undefined, isOld: boolean) => {
     if (!val || val.trim() === '' || val === 'null' || val === '—') {
@@ -55,12 +86,11 @@ const renderValue = (val: string | null | undefined, isOld: boolean) => {
     }
 
     // Nếu là JSON chuỗi dạng {"Role":"Staff"} -> hiển thị sạch đẹp
-    if (val.startsWith('{') && val.endsWith('}')) {
+    if ((val.startsWith('{') && val.endsWith('}')) || (val.startsWith('[') && val.endsWith(']'))) {
         try {
             const parsed = JSON.parse(val);
-            const entries = Object.entries(parsed);
-            if (entries.length > 0) {
-                const text = entries.map(([k, v]) => `${k}: ${v}`).join(', ');
+            const text = formatJsonValue(parsed);
+            if (text) {
                 return (
                     <span
                         className={isOld ? styles.valOld : styles.valNew}
@@ -127,6 +157,11 @@ export const AuditLogRow: React.FC<AuditLogRowProps> = ({ log }) => {
             {/* Cột 2: Người thực hiện */}
             <td>
                 <div className={styles.actorCell}>
+                    {log.performerFullName && log.performerFullName !== log.performerEmail && (
+                        <strong style={{ fontSize: '0.82rem', color: '#0f172a' }}>
+                            {log.performerFullName}
+                        </strong>
+                    )}
                     <span className={styles.actorEmail}>
                         {log.performerEmail || log.performerUsername || 'Hệ thống'}
                     </span>
@@ -138,9 +173,14 @@ export const AuditLogRow: React.FC<AuditLogRowProps> = ({ log }) => {
 
             {/* Cột 3: Hành động */}
             <td>
-                <span className={styles.badgeActionUnified} title={log.details || log.action}>
-                    {log.details || log.action}
-                </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <span className={styles.badgeActionUnified} title={log.details || log.action}>
+                        {log.details || log.action}
+                    </span>
+                    <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>
+                        [{log.module || 'SYSTEM'}] {log.action}
+                    </span>
+                </div>
             </td>
 
             {/* Cột 4: Tác động đến */}

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AncientBook.Application.DTOs;
 using AncientBook.Application.Interfaces;
 using AncientBook.Domain.Entities;
+using AncientBook.Domain.Enums;
 using AncientBook.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,7 +30,36 @@ namespace AncientBook.Infrastructure.Repositories
             if (!string.IsNullOrWhiteSpace(filter.Module))
             {
                 var mod = filter.Module.Trim().ToUpper();
-                query = query.Where(a => a.Module.ToUpper() == mod);
+                var mappedModules = mod switch
+                {
+                    "AUTH" => new[] { "AUTH", "USER", "ACCOUNT" },
+                    "SETTING" => new[] { "SETTING", "SYSTEMSETTING", "SETTINGS" },
+                    "INVENTORY" => new[] { "INVENTORY", "WAREHOUSE", "BOOKMANAGEMENT", "BOOK", "EBOOK", "SUPPLIER" },
+                    "ORDER" => new[] { "ORDER", "ORDERS", "FULFILLMENT", "DELIVERY", "SHIPPER", "LOYALTY", "LIBRARY", "REFUND" },
+                    _ => new[] { mod }
+                };
+                query = query.Where(a => mappedModules.Contains(a.Module.ToUpper()));
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.Role))
+            {
+                var roleFilter = filter.Role.Trim();
+                if (roleFilter.Equals("System", StringComparison.OrdinalIgnoreCase))
+                {
+                    query = query.Where(a => a.UserId == null);
+                }
+                else
+                {
+                    if (roleFilter.Equals("Customer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        roleFilter = nameof(UserRole.Member);
+                    }
+
+                    if (Enum.TryParse<UserRole>(roleFilter, ignoreCase: true, out var parsedRole))
+                    {
+                        query = query.Where(a => a.User != null && a.User.Role == parsedRole);
+                    }
+                }
             }
 
             if (!string.IsNullOrWhiteSpace(filter.Keyword))

@@ -16,7 +16,7 @@ export const AuditLogManagement: React.FC<AuditLogManagementProps> = ({ onResetR
     const [totalCount, setTotalCount] = useState<number>(0);
     const [totalPages, setTotalPages] = useState<number>(1);
     const [pageNumber, setPageNumber] = useState<number>(1);
-    const pageSize = 12;
+    const pageSize = 20;
     const [isLoading, setIsLoading] = useState<boolean>(false);
 
     // Bộ lọc đa chiều
@@ -33,6 +33,7 @@ export const AuditLogManagement: React.FC<AuditLogManagementProps> = ({ onResetR
             const filter: AuditLogFilterDto = {
                 keyword: keyword.trim() || undefined,
                 module: module || undefined,
+                role: role || undefined,
                 fromDate: fromDate || undefined,
                 toDate: toDate || undefined,
                 pageNumber,
@@ -41,14 +42,7 @@ export const AuditLogManagement: React.FC<AuditLogManagementProps> = ({ onResetR
 
             const res = await auditLogService.getAuditLogs(filter);
             if (res.data) {
-                let items = res.data.items || [];
-                // Lọc client-side theo role nếu người dùng chọn role
-                if (role) {
-                    items = items.filter(
-                        (i) => i.performerRole.toLowerCase() === role.toLowerCase()
-                    );
-                }
-                setLogs(items);
+                setLogs(res.data.items || []);
                 setTotalCount(res.data.totalCount);
                 setTotalPages(res.data.totalPages || 1);
             } else {

@@ -16,6 +16,7 @@ export interface PhysicalOrderSummaryDto {
     finalAmount: number;
     shippingAddress: string;
     status: string;
+    paymentMethod?: string;
     isPaid: boolean;
     shipperId?: number | null;
     shipperName?: string | null;
@@ -37,6 +38,7 @@ export interface OrderTimelineStepDto {
     isCompleted: boolean;
     isCurrent: boolean;
     timestamp?: string | null;
+    changedBy?: string | null;
 }
 
 export interface OrderTrackingDetailDto {
@@ -48,6 +50,7 @@ export interface OrderTrackingDetailDto {
     subTotal: number;
     discountAmount: number;
     finalAmount: number;
+    paymentMethod?: string;
     isPaid: boolean;
     shipperId?: number | null;
     shipperName?: string | null;
