@@ -139,9 +139,11 @@ namespace AncientBook.Application.Services
                 .Where(i =>
                     i.Order != null &&
                     i.Order.UserId == userId &&
-                    i.Order.Status == OrderStatus.Completed &&
-                    i.Order.IsPaid &&
-                    (i.PurchaseType == PurchaseType.EBook || i.PurchaseType == PurchaseType.Rental));
+                    (i.PurchaseType == PurchaseType.EBook || i.PurchaseType == PurchaseType.Rental) &&
+                    (i.Order.Status == OrderStatus.Confirmed ||
+                     i.Order.Status == OrderStatus.Prepared ||
+                     i.Order.Status == OrderStatus.Shipping ||
+                     (i.Order.Status == OrderStatus.Completed && i.Order.IsPaid)));
 
             if (targetBookId.HasValue)
             {

@@ -394,7 +394,11 @@ namespace AncientBook.Infrastructure.Persistence.Repositories
             var ids = orders.Select(o => o.Id).ToArray();
             var dbOrders = await _context.Orders.AsNoTracking()
                 .Where(o => ids.Contains(o.Id))
-                .Select(o => new { o.Id, o.CreatedBy, o.PaymentMethod, o.DiscountAmount, o.PointsId })
+                .Select(o => new { o.Id, o.CreatedBy, o.PaymentMethod, o.DiscountAmount, o.PointsId, o.ReceiptConfirmedAt })
+                .ToListAsync();
+            var earnKeys = ids.Select(id => $"Order:{id}:Earn").ToArray();
+            var earnPoints = await _context.FPoints.AsNoTracking()
+                .Where(p => p.SourceKey != null && earnKeys.Contains(p.SourceKey))
                 .ToListAsync();
             // var sources = await _context.Orders.AsNoTracking().Where(o => ids.Contains(o.Id))
             //     .Select(o => new { o.Id, o.CreatedBy }).ToListAsync();
@@ -414,9 +418,15 @@ namespace AncientBook.Infrastructure.Persistence.Repositories
                 var dbOrder = dbOrders.FirstOrDefault(o => o.Id == order.Id);
                 var source = dbOrder?.CreatedBy;
                 bool usedFPoints = (dbOrder?.DiscountAmount ?? order.DiscountAmount) > 0 || dbOrder?.PointsId != null;
+                var earn = earnPoints.FirstOrDefault(p => p.SourceKey == $"Order:{order.Id}:Earn");
+                order.ReceiptConfirmedAt = dbOrder?.ReceiptConfirmedAt;
+                order.PointStatus = earn?.Status.ToString();
+                order.PointAvailableAt = earn?.AvailableAt;
                 order.RewardPoints = usedFPoints
                     ? 0
-                    : checked((int)decimal.Floor(order.FinalAmount * pointRate / 100m / 100m));
+                    : earn != null
+                        ? Math.Max(0, -earn.PointUsed)
+                        : checked((int)decimal.Floor(order.FinalAmount * pointRate / 100m / 100m));
                 // var source = sources.First(o => o.Id == order.Id).CreatedBy;
                 if (source?.StartsWith("OrderSeeder:v1:", StringComparison.Ordinal) == true &&
                     int.TryParse(source["OrderSeeder:v1:".Length..], out var scenario)) order.PresentationScenario = scenario % 20;

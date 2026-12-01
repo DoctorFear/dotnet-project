@@ -2,6 +2,9 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import styles from './CheckoutPage.module.css';
+import { requestApi } from '../services/apiClient';
+import { cancelOrder, getOrderDetail } from '../services/orderService';
+import { OrderStatus } from '../types/order';
 
 export const SePayPaymentPage: React.FC = () => {
     const location = useLocation();
@@ -10,6 +13,9 @@ export const SePayPaymentPage: React.FC = () => {
 
     const [, setIsPaid] = useState(false);
     const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
+    const [isCancelledModalOpen, setIsCancelledModalOpen] = useState(false);
+    const [isCancelling, setIsCancelling] = useState(false);
+    const [qrLoadError, setQrLoadError] = useState(false);
 
     useEffect(() => {
         if (!state?.qrUrl) {
@@ -19,12 +25,18 @@ export const SePayPaymentPage: React.FC = () => {
 
         const interval = setInterval(async () => {
             try {
-                const response = await fetch(`/api/checkout/${state.orderId}/is-paid`);
-                const data = await response.json();
+                const data = await requestApi<{ isPaid: boolean }>(`/checkout/${state.orderId}/is-paid`);
                 
                 if (data.isPaid) {
                     setIsPaid(true);
                     setIsSuccessModalOpen(true);
+                    clearInterval(interval);
+                    return;
+                }
+
+                const order = await getOrderDetail(state.orderId);
+                if (order.status === OrderStatus.Failed) {
+                    setIsCancelledModalOpen(true);
                     clearInterval(interval);
                 }
             } catch (error) {
@@ -34,6 +46,19 @@ export const SePayPaymentPage: React.FC = () => {
 
         return () => clearInterval(interval);
     }, [state, navigate]);
+
+    const handleCancelPayment = async () => {
+        if (!state || isCancelling) return;
+        setIsCancelling(true);
+        try {
+            await cancelOrder(state.orderId);
+        } catch (error) {
+            console.error("Lỗi khi hủy đơn thanh toán:", error);
+        } finally {
+            setIsCancelling(false);
+            navigate('/order-history');
+        }
+    };
 
     if (!state) return null;
 
@@ -68,18 +93,40 @@ export const SePayPaymentPage: React.FC = () => {
                         </strong>
                     </div>
 
-                    <button 
-                        className={styles.backToShopPay} 
-                        style={{ marginTop: 'auto', justifyContent: 'center' }}
-                        onClick={() => navigate('/')}
-                    >
-                        ← Quay về trang chủ
-                    </button>
+                    <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <button 
+                            className={styles.backToShopPay} 
+                            style={{ justifyContent: 'center', backgroundColor: '#dc2626', color: '#ffffff', borderColor: '#dc2626' }}
+                            disabled={isCancelling}
+                            onClick={handleCancelPayment}
+                        >
+                            {isCancelling ? 'Đang hủy đơn...' : 'Hủy thanh toán & Hủy đơn'}
+                        </button>
+                        <button 
+                            className={styles.backToShopPay} 
+                            style={{ justifyContent: 'center' }}
+                            onClick={() => navigate('/')}
+                        >
+                            ← Quay về trang chủ
+                        </button>
+                    </div>
                 </div>
 
                 <div style={{ flex: '1.2', background: 'var(--catalina)', padding: '40px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                     <div style={{ background: 'var(--white)', padding: '16px', borderRadius: '12px', marginBottom: '24px' }}>
-                        <img src={state.qrUrl} alt="SePay QR Code" style={{ width: '220px', height: '220px', objectFit: 'contain' }} />
+                        {qrLoadError ? (
+                            <div style={{ width: '220px', height: '220px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: '#dc2626', fontSize: '13px', gap: '8px' }}>
+                                <strong>Không tải được mã QR SePay</strong>
+                                <span>Vui lòng nhấn &ldquo;Hủy thanh toán &amp; Hủy đơn&rdquo; bên trái và thử lại.</span>
+                            </div>
+                        ) : (
+                            <img
+                                src={state.qrUrl}
+                                alt="SePay QR Code"
+                                style={{ width: '220px', height: '220px', objectFit: 'contain' }}
+                                onError={() => setQrLoadError(true)}
+                            />
+                        )}
                     </div>
                     <div style={{ textAlign: 'center', color: 'var(--white)' }}>
                         <p style={{ marginBottom: '8px', fontSize: '15px' }}>
@@ -99,6 +146,18 @@ export const SePayPaymentPage: React.FC = () => {
                         <p>Cảm ơn bạn. Đơn hàng <strong style={{ color: 'var(--egyptian)' }}>#{state.orderId}</strong> đã được ghi nhận thanh toán.</p>
                         <button className={styles.btnCloseSuccess} onClick={() => { setIsSuccessModalOpen(false); navigate('/'); }}>
                             Trở về trang chủ
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {isCancelledModalOpen && (
+                <div className={styles.successModalOverlay} style={{ display: 'flex' }}>
+                    <div className={styles.successModalBox}>
+                        <h3 style={{ color: '#dc2626' }}>Đơn hàng đã bị hủy</h3>
+                        <p>Đơn hàng <strong style={{ color: 'var(--egyptian)' }}>#{state.orderId}</strong> chưa được thanh toán hoặc đã quá hạn thanh toán nên hệ thống đã hủy đơn.</p>
+                        <button className={styles.btnCloseSuccess} onClick={() => { setIsCancelledModalOpen(false); navigate('/order-history'); }}>
+                            Xem lịch sử đơn hàng
                         </button>
                     </div>
                 </div>

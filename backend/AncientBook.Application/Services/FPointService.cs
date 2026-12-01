@@ -521,16 +521,63 @@ public partial class FPointService : IFPointService
 
                 record.Status = PointStatus.Available;
                 user.FPoints = checked(user.FPoints + pts);
+                if (!order.ReceiptConfirmedAt.HasValue)
+                {
+                    order.ReceiptConfirmedAt = now;
+                    order.UpdatedBy = "System";
+                    WorkflowSupport.Audit(_db, "AutoReceiptConfirmed", "Order", orderId,
+                        new { ReceiptConfirmedAt = (DateTime?)null }, new { order.ReceiptConfirmedAt },
+                        details: $"Đơn #{orderId} tự động xác nhận hoàn thành sau thời hạn đổi trả.");
+                }
 
                 WorkflowSupport.Audit(_db, "AutoPointsReleased", "User", user.Id,
                     new { FPoints = before }, new { user.FPoints },
-                    details: $"Tự động cộng {pts} điểm sau 3 ngày hoàn thành đơn #{orderId}.");
+                    details: $"Tự động cộng {pts} điểm sau thời hạn đổi trả đơn #{orderId}.");
 
                 await _db.SaveChangesAsync();
                 await AutoUpgradeTierAsync(user.Id, orderId, 0);
                 releasedCount++;
             }
 
+            await tx.CommitAsync();
+        }
+
+        // Tự động chuyển sang hoàn thành thật sự cho các đơn sách giấy đã quá hạn đổi trả (kể cả đơn không phát sinh điểm chờ)
+        var returnDays = await WorkflowSupport.IntSettingAsync(_db, "MAX_RETURN_DAYS", 3);
+        var cutoff = now.AddDays(-returnDays);
+        var overdueOrderIds = await _db.Set<Order>()
+            .AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Completed && o.IsPaid && !o.ReceiptConfirmedAt.HasValue
+                && o.OrderItems.Any(i => i.PurchaseType == PurchaseType.Physical)
+                && !_db.Set<Refund>().Any(r => r.OrderId == o.Id))
+            .OrderBy(o => o.OrderDate)
+            .Select(o => o.Id)
+            .Take(100)
+            .ToListAsync();
+
+        foreach (var orderId in overdueOrderIds)
+        {
+            await using var tx = await _db.BeginWorkflowTransactionAsync();
+            await WorkflowSupport.LockOrderAsync(_db, orderId);
+            var order = await _db.Set<Order>().FirstOrDefaultAsync(o => o.Id == orderId);
+            if (order == null || order.Status != OrderStatus.Completed || !order.IsPaid || order.ReceiptConfirmedAt.HasValue)
+            {
+                await tx.CommitAsync();
+                continue;
+            }
+            var completedAt = await _db.Set<OrderStatusHistory>().AsNoTracking()
+                .Where(h => h.OrderId == orderId && h.ToStatus == OrderStatus.Completed)
+                .OrderBy(h => h.ChangedAt).Select(h => (DateTime?)h.ChangedAt).FirstOrDefaultAsync()
+                ?? order.UpdatedAt ?? order.OrderDate;
+            if (completedAt <= cutoff)
+            {
+                order.ReceiptConfirmedAt = now;
+                order.UpdatedBy = "System";
+                WorkflowSupport.Audit(_db, "AutoReceiptConfirmed", "Order", orderId,
+                    new { ReceiptConfirmedAt = (DateTime?)null }, new { order.ReceiptConfirmedAt },
+                    details: $"Đơn #{orderId} tự động xác nhận hoàn thành sau {returnDays} ngày.");
+                await _db.SaveChangesAsync();
+            }
             await tx.CommitAsync();
         }
 

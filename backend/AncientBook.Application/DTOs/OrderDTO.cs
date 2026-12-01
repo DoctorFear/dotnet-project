@@ -43,6 +43,9 @@ namespace AncientBook.Application.DTOs
         public OrderReturnDto? ReturnInfo { get; set; }
         public List<OrderHistoryReviewDto> Reviews { get; set; } = new();
         public int RewardPoints { get; set; }
+        public DateTime? ReceiptConfirmedAt { get; set; }
+        public string? PointStatus { get; set; }
+        public DateTime? PointAvailableAt { get; set; }
         public int? PresentationScenario { get; set; }
 
         public OrderUserDto? User { get; set; }

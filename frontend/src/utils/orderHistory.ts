@@ -22,17 +22,35 @@ export const bookIdOf = (item?: OrderItem) => item?.bookId || item?.book?.id || 
 export const purePhysicalOrder = (order: Order) => order.orderItems.length > 0 && order.orderItems.every(item => purchaseType(item) === 'physical');
 export const canCancelOrder = (order: Order) => order.status === OrderStatus.Pending ||
     order.status === OrderStatus.Confirmed && order.orderItems.some(item => purchaseType(item) === 'physical');
-export const canReviewOrder = (order: Order) => order.status === OrderStatus.Completed && order.isPaid && order.orderItems.length > 0;
-export const canReturnOrder = (order: Order) => order.orderItems.some(item => purchaseType(item) === 'physical') && canReviewOrder(order) && !order.returnInfo;
+export const canConfirmReceiptOrder = (order: Order) =>
+    order.status === OrderStatus.Completed &&
+    order.isPaid &&
+    order.orderItems.some(item => purchaseType(item) === 'physical') &&
+    !order.receiptConfirmedAt &&
+    !order.returnInfo;
+export const canReviewOrder = (order: Order) => {
+    if (order.status !== OrderStatus.Completed || !order.isPaid || order.orderItems.length === 0) return false;
+    const hasPhysical = order.orderItems.some(item => purchaseType(item) === 'physical');
+    return hasPhysical ? !!order.receiptConfirmedAt : true;
+};
+export const canReturnOrder = (order: Order) =>
+    order.orderItems.some(item => purchaseType(item) === 'physical') &&
+    order.status === OrderStatus.Completed &&
+    order.isPaid &&
+    !order.receiptConfirmedAt &&
+    !order.returnInfo;
 export const withinReturnWindow = (order: Order, now = Date.now()) => !!order.returnDeadline && new Date(order.returnDeadline).getTime() >= now;
 export const rentalLabel = (item: OrderItem) => ({ '1': '1 Tuần (7 ngày)', weekly: '1 Tuần (7 ngày)', '2': '1 Tháng', monthly: '1 Tháng', '3': '1 Năm', yearly: '1 Năm' }[String(item.rentalDuration).toLowerCase()] ?? 'Gói thuê');
 export const purchaseLink = (item: OrderItem) => `/books/${bookIdOf(item)}?format=${purchaseType(item) === 'rental' ? 'rental' : 'physical'}`;
 export const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString('vi-VN') : 'Chưa cập nhật';
 export const rewardLabel = (order: Order) => {
     if (!order.isPaid || ![OrderStatus.Completed, OrderStatus.ReturnRequested, OrderStatus.ReturnApproved].includes(order.status)) return '';
+    if (order.pointStatus === 'Cancelled') return '';
     const points = order.rewardPoints ?? 0;
-    const pending = [OrderStatus.ReturnRequested, OrderStatus.ReturnApproved].includes(order.status) ||
-        purePhysicalOrder(order) && !order.returnInfo?.outcome && withinReturnWindow(order);
+    const pending = order.pointStatus
+        ? order.pointStatus === 'Pending'
+        : [OrderStatus.ReturnRequested, OrderStatus.ReturnApproved].includes(order.status) ||
+          (purePhysicalOrder(order) && !order.receiptConfirmedAt && !order.returnInfo?.outcome && withinReturnWindow(order));
     return `+${points.toLocaleString('vi-VN')} điểm${pending ? ', chờ duyệt' : ' đã vào ví'}`;
 };
 

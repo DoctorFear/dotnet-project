@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 
 namespace AncientBook.Infrastructure.Services;
 
@@ -112,6 +112,7 @@ public class TierUpgradeBackgroundService(IServiceScopeFactory scopes, ILogger<T
         }
     }
 
-    private static bool IsReadTimeout(Exception ex) => ex is TimeoutException or SqlException { Number: -2 } ||
+    private static bool IsReadTimeout(Exception ex) => ex is TimeoutException or NpgsqlException { IsTransient: true } ||
+        ex is NpgsqlException { InnerException: TimeoutException } ||
         ex is InvalidOperationException { InnerException: not null } && IsReadTimeout(ex.InnerException);
 }

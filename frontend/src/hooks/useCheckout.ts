@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createOrder, getMomoPaymentUrl, getSePayPaymentUrl } from '../services/checkoutService';
+import { createOrder, getSePayPaymentUrl } from '../services/checkoutService';
+import { cancelOrder } from '../services/orderService';
 import { userService } from '../services/userService';
 import type { Address } from '../types/address';
 import { useCheckoutPoints } from './useCheckoutPoints';
 import { useUser } from '../context/UserContext';
 import { workflowService } from '../services/workflowService';
+import { showAlertModal } from '../components/common/AlertModal';
 
 export interface CheckoutItem {
     cartItemId?: number;
@@ -212,7 +214,7 @@ export const useCheckout = (cartItems: CheckoutItem[]) => {
     const submitCheckout = async () => {
         if (cartItems.length === 0) return;
         if (userId <= 0) {
-            alert('Không xác định được tài khoản đặt hàng. Vui lòng đăng nhập lại.');
+            showAlertModal('Không xác định được tài khoản đặt hàng. Vui lòng đăng nhập lại.', 'Lỗi tài khoản');
             return;
         }
 
@@ -223,7 +225,7 @@ export const useCheckout = (cartItems: CheckoutItem[]) => {
 
         const selectedAddress = addresses.find((address) => address.id === selectedAddrId);
         if (hasPhysical && !selectedAddress) {
-            alert('Vui lòng chọn hoặc cập nhật địa chỉ nhận hàng trước khi đặt đơn!');
+            showAlertModal('Vui lòng chọn hoặc cập nhật địa chỉ nhận hàng trước khi đặt đơn!', 'Thiếu địa chỉ giao hàng');
             return;
         }
 
@@ -238,6 +240,7 @@ export const useCheckout = (cartItems: CheckoutItem[]) => {
                 userId,
                 pointsUsed: pointsUsed > 0 ? pointsUsed : null,
                 shippingAddress,
+                paymentMethod: paymentMethod === 'sepay' ? 'SePay' : 'COD',
                 items: cartItems.map((item) => ({
                     bookId: item.bookId,
                     quantity: item.quantity,
@@ -254,19 +257,6 @@ export const useCheckout = (cartItems: CheckoutItem[]) => {
                 );
             }
 
-            if (paymentMethod === 'momo') {
-                try {
-                    const momoData = await getMomoPaymentUrl(data.orderId);
-                    if (momoData.payUrl) {
-                        window.open(momoData.payUrl, '_blank');
-                        return;
-                    }
-                } catch (momoError) {
-                    console.error(momoError);
-                    alert('Không thể khởi tạo thanh toán MoMo. Đơn hàng đã được lưu dưới dạng COD.');
-                }
-            }
-
             if (paymentMethod === 'sepay') {
                 try {
                     const sepayData = await getSePayPaymentUrl(data.orderId);
@@ -280,9 +270,20 @@ export const useCheckout = (cartItems: CheckoutItem[]) => {
                         });
                         return;
                     }
+                    throw new Error('Không nhận được mã QR thanh toán SePay.');
                 } catch (sepayError) {
                     console.error('SePay Error:', sepayError);
-                    alert('Không thể khởi tạo thanh toán SePay. Đơn hàng đã được lưu dưới dạng COD.');
+                    await cancelOrder(data.orderId).catch(() => {});
+                    if (pointsUsed > 0) {
+                        void workflowService.balance().then(
+                            (balance) => updateUser({ fPoints: balance.currentPoints }),
+                            () => {},
+                        );
+                    }
+                    const msg = 'Không thể khởi tạo thanh toán SePay. Đơn hàng đã bị hủy.';
+                    setError(msg);
+                    showAlertModal(msg, 'Thanh toán thất bại');
+                    return;
                 }
             }
 
@@ -292,7 +293,7 @@ export const useCheckout = (cartItems: CheckoutItem[]) => {
             console.error('Checkout Error:', cause);
             const message = cause instanceof Error ? cause.message : 'Có lỗi xảy ra trong quá trình đặt hàng!';
             setError(message);
-            alert(message);
+            showAlertModal(message, 'Lỗi đặt hàng');
         } finally {
             setIsProcessing(false);
         }

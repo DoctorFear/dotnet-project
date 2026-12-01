@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, BookOpen, ChevronRight, X } from 'lucide-react';
+import { AlertCircle, BookOpen, ChevronRight, Move, X } from 'lucide-react';
 import TopBar from '../../layout/TopBar';
 import Header from '../../layout/Header';
 import Navbar from '../../layout/Navbar';
@@ -47,6 +47,8 @@ interface WorkflowModalProps {
     onClose: () => void;
     busy?: boolean;
     sheet?: boolean;
+    wide?: boolean;
+    draggable?: boolean;
 }
 
 export function WorkflowModal({
@@ -55,8 +57,12 @@ export function WorkflowModal({
     onClose,
     busy = false,
     sheet = false,
+    wide = false,
+    draggable = false,
 }: WorkflowModalProps) {
     const ref = useRef<HTMLDialogElement>(null);
+    const [offset, setOffset] = useState({ x: 0, y: 0 });
+    const [dragging, setDragging] = useState(false);
 
     useEffect(() => {
         const dialog = ref.current;
@@ -64,18 +70,49 @@ export function WorkflowModal({
         return () => dialog?.close();
     }, []);
 
+    const startDrag = (event: React.MouseEvent<HTMLDivElement>) => {
+        if (!draggable || (event.target as HTMLElement).closest('button')) return;
+        event.preventDefault();
+        const startX = event.clientX - offset.x;
+        const startY = event.clientY - offset.y;
+        setDragging(true);
+
+        const onMove = (moveEvent: MouseEvent) => {
+            setOffset({
+                x: moveEvent.clientX - startX,
+                y: moveEvent.clientY - startY,
+            });
+        };
+        const onUp = () => {
+            setDragging(false);
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+    };
+
     return (
         <dialog
             ref={ref}
-            className={`${styles.dialog} ${sheet ? styles.sheet : ''}`}
+            className={`${styles.dialog} ${sheet ? styles.sheet : ''} ${wide ? styles.wideDialog : ''}`}
+            style={draggable ? { transform: `translate(${offset.x}px, ${offset.y}px)` } : undefined}
             aria-label={title}
             onCancel={(event) => {
                 event.preventDefault();
                 if (!busy) onClose();
             }}
         >
-            <div className={styles.dialogHeading}>
-                <h2>{title}</h2>
+            <div
+                className={styles.dialogHeading}
+                onMouseDown={startDrag}
+                style={draggable ? { cursor: dragging ? 'grabbing' : 'grab', userSelect: 'none' } : undefined}
+                title={draggable ? 'Kéo để di chuyển hộp thoại' : undefined}
+            >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {draggable && <Move size={16} color="#64748b" aria-hidden="true" />}
+                    <h2>{title}</h2>
+                </div>
                 <button
                     type="button"
                     aria-label="Đóng"

@@ -5,7 +5,9 @@ import {
     getAllowedNextStatuses,
     isValidStatusTransition,
     type Order,
+    type OrderItem,
 } from '../../../types/order';
+import { purchaseType, rentalLabel } from '../../../utils/orderHistory';
 import styles from '../admin-books/AdminBookManagement.module.css';
 
 interface OrderDetailModalProps {
@@ -41,9 +43,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
         setIsConfirmModalOpen(false);
     }, [order]);
 
-    const allowedNextStatuses = getAllowedNextStatuses(order.status);
+    const allowedNextStatuses = getAllowedNextStatuses(order.status, order);
     const canSaveStatus =
-        draftStatus !== order.status && isValidStatusTransition(order.status, draftStatus);
+        draftStatus !== order.status && isValidStatusTransition(order.status, draftStatus, order);
 
     const handleConfirmStatusUpdate = async () => {
         if (!canSaveStatus) return;
@@ -52,6 +54,21 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             setIsConfirmModalOpen(false);
         }
     };
+
+    const getItemFormatInfo = (item: OrderItem) => {
+        const format = purchaseType(item);
+        if (format === 'ebook') {
+            return { label: 'Mua E-Book', detail: 'Sở hữu vĩnh viễn', bg: '#eff6ff', color: '#1d4ed8' };
+        }
+        if (format === 'rental') {
+            return { label: 'Thuê E-Book', detail: rentalLabel(item), bg: '#f5f3ff', color: '#6d28d9' };
+        }
+        return { label: 'Sách vật lý', detail: `SL: ${item.quantity}`, bg: '#f0fdf4', color: '#15803d' };
+    };
+
+    const orderFormats = Array.from(
+        new Set(order.orderItems.map((item) => getItemFormatInfo(item).label))
+    );
 
     return (
         <>
@@ -87,6 +104,13 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                     className={`${styles.formControl} ${styles.readonlyFieldBold}`}
                                 >
                                     {formatCurrency(order.finalAmount)}
+                                </div>
+                            </div>
+
+                            <div className={styles.formGroup}>
+                                <label>Loại đơn hàng</label>
+                                <div className={`${styles.formControl} ${styles.readonlyField}`}>
+                                    {orderFormats.length > 0 ? orderFormats.join(' + ') : 'Chưa xác định'}
                                 </div>
                             </div>
 
@@ -147,7 +171,15 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                     </label>
 
                                     <div className={styles.pointsActions}>
-                                        {(order.pointStatus === 'Pending' || !order.pointStatus) &&
+                                        {order.receiptConfirmedAt && (
+                                            <span style={{ fontSize: '12px', color: '#15803d', fontWeight: 600 }}>
+                                                Khách/Hệ thống đã xác nhận hoàn thành lúc{' '}
+                                                {new Date(order.receiptConfirmedAt).toLocaleString('vi-VN')}
+                                            </span>
+                                        )}
+                                        {(order.pointStatus === 'Pending' || (!order.pointStatus && !order.receiptConfirmedAt)) &&
+                                            order.pointStatus !== 'Available' &&
+                                            order.pointStatus !== 'Cancelled' &&
                                             (order.rewardPoints ?? 0) > 0 && (
                                                 <button
                                                     type="button"
@@ -252,6 +284,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                             <thead>
                                 <tr>
                                     <th>Sách</th>
+                                    <th>Hình thức</th>
                                     <th>SL</th>
                                     <th>Đơn giá</th>
                                 </tr>
@@ -259,6 +292,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                             <tbody>
                                 {order.orderItems.map((item) => {
                                     const bookId = item.book?.id ?? item.bookId;
+                                    const formatInfo = getItemFormatInfo(item);
 
                                     return (
                                         <tr key={item.id}>
@@ -279,6 +313,24 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                                         <span>Xem sách</span>
                                                         <ExternalLink size={13} />
                                                     </a>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span
+                                                    style={{
+                                                        display: 'inline-block',
+                                                        padding: '2px 8px',
+                                                        borderRadius: '999px',
+                                                        fontSize: '12px',
+                                                        fontWeight: 600,
+                                                        backgroundColor: formatInfo.bg,
+                                                        color: formatInfo.color,
+                                                    }}
+                                                >
+                                                    {formatInfo.label}
+                                                </span>
+                                                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                                                    {formatInfo.detail}
                                                 </div>
                                             </td>
                                             <td>{item.quantity}</td>

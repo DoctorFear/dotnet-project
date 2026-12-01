@@ -10,11 +10,37 @@ export enum OrderStatus {
     Returned = 9
 }
 
-export const isValidStatusTransition = (currentStatus: OrderStatus, newStatus: OrderStatus): boolean =>
-    currentStatus === OrderStatus.Pending && newStatus === OrderStatus.Confirmed;
+export const isPhysicalOrder = (order?: Order | null): boolean => {
+    if (!order?.orderItems?.length) return true;
+    return order.orderItems.some((item) => {
+        const type = String(item.purchaseType ?? '').toLowerCase();
+        return type === '1' || type === 'physical' || (!item.purchaseType && !item.rentalDuration);
+    });
+};
 
-export const getAllowedNextStatuses = (currentStatus: OrderStatus): OrderStatus[] =>
-    currentStatus === OrderStatus.Pending ? [OrderStatus.Confirmed] : [];
+export const getAllowedNextStatuses = (currentStatus: OrderStatus, order?: Order | null): OrderStatus[] => {
+    const next: OrderStatus[] = [];
+    if (currentStatus === OrderStatus.Pending) {
+        if (order && !isPhysicalOrder(order)) {
+            next.push(OrderStatus.Completed);
+        } else {
+            next.push(OrderStatus.Confirmed);
+        }
+    }
+    if (currentStatus === OrderStatus.ReturnApproved) {
+        next.push(OrderStatus.Returned);
+    }
+    if (currentStatus !== OrderStatus.Failed) {
+        next.push(OrderStatus.Failed);
+    }
+    return next;
+};
+
+export const isValidStatusTransition = (
+    currentStatus: OrderStatus,
+    newStatus: OrderStatus,
+    order?: Order | null
+): boolean => getAllowedNextStatuses(currentStatus, order).includes(newStatus);
 
 export interface OrderItem {
     id: number;
@@ -57,6 +83,7 @@ export interface Order {
     presentationScenario?: number | null;
     pointStatus?: 'Pending' | 'Available' | 'Cancelled' | null;
     pointAvailableAt?: string | null;
+    receiptConfirmedAt?: string | null;
 }
 
 export interface OrderReturnInfo {

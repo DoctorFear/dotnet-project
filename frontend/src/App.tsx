@@ -36,6 +36,7 @@ import StaffShipperManagementPage from './pages/StaffShipperManagementPage';
 import OrderTrackingPage from './pages/OrderTrackingPage';
 import StaffLiveChatPage from './pages/StaffLiveChatPage';
 import { CustomerChatWidget } from './components/features/live-chat/CustomerChatWidget';
+import { AlertModalHost } from './components/common/AlertModal';
 
 const WorkflowPreviewPage = import.meta.env.DEV
     ? React.lazy(() => import('./dev/WorkflowPreviewPage'))
@@ -138,6 +139,7 @@ export const App: React.FC = () => {
                 </Routes>
 
                 {!isAdminOnlyDomain && <CustomerChatWidget />}
+                <AlertModalHost />
             </Router>
         </UserProvider>
     );

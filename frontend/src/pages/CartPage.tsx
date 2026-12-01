@@ -7,6 +7,7 @@ import { CartItemCard } from '../components/common/CartItemCard';
 import { MoveLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { updateCart } from '../services/bookCartService';
+import { showAlertModal } from '../components/common/AlertModal';
 
 export const CartPage: React.FC = () => {
     const { items, setItems, loading, error, updateItemQty, removeCartItem } = useCartData();
@@ -84,7 +85,7 @@ export const CartPage: React.FC = () => {
         const targetQty = item.quantity + delta;
         if (targetQty < 1) return;
         if (delta > 0 && item.stockQuantity !== undefined && targetQty > item.stockQuantity) {
-            alert(`Số lượng sách trong kho không đủ đáp ứng (Hiện còn: ${item.stockQuantity} cuốn)!`);
+            showAlertModal(`Số lượng sách trong kho không đủ đáp ứng (Hiện còn: ${item.stockQuantity} cuốn)!`, 'Thông báo kho hàng');
             return;
         }
         updateItemSettings(id, { quantity: targetQty });
@@ -117,7 +118,7 @@ export const CartPage: React.FC = () => {
     const handleCheckout = () => {
         const selectedItems = items.filter((i) => i.isSelected);
         if (selectedItems.length === 0) {
-            alert('Vui lòng chọn ít nhất một sản phẩm trong giỏ để tiếp tục đặt hàng!');
+            showAlertModal('Vui lòng chọn ít nhất một sản phẩm trong giỏ để tiếp tục đặt hàng!');
             return;
         }
         navigate('/checkout', { state: { selectedItems } });

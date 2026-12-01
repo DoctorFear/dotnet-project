@@ -147,7 +147,10 @@ namespace AncientBook.Application.Services
                             .Where(i => i.BookId == itemDto.BookId &&
                                 i.PurchaseType == PurchaseType.Rental &&
                                 i.Order != null && i.Order.UserId == request.UserId &&
-                                i.Order.Status == OrderStatus.Completed && i.Order.IsPaid &&
+                                (i.Order.Status == OrderStatus.Confirmed ||
+                                 i.Order.Status == OrderStatus.Prepared ||
+                                 i.Order.Status == OrderStatus.Shipping ||
+                                 (i.Order.Status == OrderStatus.Completed && i.Order.IsPaid)) &&
                                 i.RentalEndDate > rentalStart)
                             .MaxAsync(i => i.RentalEndDate);
                         var rentalBaseDate = currentRentalEnd ?? rentalStart.Value;
@@ -228,7 +231,7 @@ namespace AncientBook.Application.Services
                     DiscountAmount = discountAmount,
                     FinalAmount = finalAmount,
                     ShippingAddress = request.ShippingAddress,
-                    PaymentMethod = "COD",
+                    PaymentMethod = string.IsNullOrWhiteSpace(request.PaymentMethod) ? "COD" : request.PaymentMethod.Trim(),
                     Status = OrderStatus.Pending,
                     OrderItems = orderItemsToCreate
                 };
@@ -294,264 +297,6 @@ namespace AncientBook.Application.Services
                 _logger.LogError(ex, "Không thể tạo đơn hàng. Giao dịch đã bị hủy.");
                 throw;
             }
-        }
-
-        public async Task<CreateMomoResponse> CreatePaymentUrlAsync(int orderId, int requesterUserId)
-        {
-            var order = await _orderRepository.GetByIdAsync(orderId);
-            if (order == null)
-            {
-                throw new KeyNotFoundException($"Không tìm thấy đơn hàng {orderId}");
-            }
-            EnsureOwnedPendingPayment(order, requesterUserId);
-
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PARTNERCODE"))
-                || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ACCESSKEY"))
-                || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SECRETKEY"))
-                || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CREATEURL")))
-                throw new InvalidOperationException("Chưa cấu hình đầy đủ cổng thanh toán MoMo.");
-
-            var partnerCode = Environment.GetEnvironmentVariable("PARTNERCODE");
-            var accessKey = Environment.GetEnvironmentVariable("ACCESSKEY");
-            var secretKey = Environment.GetEnvironmentVariable("SECRETKEY") ?? "";
-            var endpoint = Environment.GetEnvironmentVariable("CREATEURL");
-            var redirectUrl = Environment.GetEnvironmentVariable("REDIRECTURL");
-            var ipnUrl = Environment.GetEnvironmentVariable("IPNURL");
-
-            var requestId = Guid.NewGuid().ToString();
-            order.MoMoRequestId = requestId;
-            order.PaymentMethod = "MoMo";
-
-            await _orderRepository.UpdateAsync(order);
-            
-            var amount = ((long)order.FinalAmount).ToString();
-            var orderInfo = $"Thanh toan don hang #{order.Id} tai AncientBook";
-            var requestType = "captureWallet";
-            var extraData = "";
-
-            var rawHash = $"accessKey={accessKey}&amount={amount}&extraData={extraData}&ipnUrl={ipnUrl}&orderId={orderId}&orderInfo={orderInfo}&partnerCode={partnerCode}&redirectUrl={redirectUrl}&requestId={requestId}&requestType={requestType}";
-            var signature = _hasher.ComputeHmacSha256(rawHash, secretKey);
-
-            var payload = new
-            {
-                partnerCode,
-                accessKey,
-                requestId,
-                amount,
-                orderId,
-                orderInfo,
-                redirectUrl,
-                ipnUrl,
-                extraData,
-                requestType,
-                signature,
-                lang = "vi"
-            };
-
-            var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-            var response = await _httpClient.PostAsync(endpoint, content);
-            
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new Exception("Lỗi kết nối tới cổng thanh toán MoMo.");
-            }
-
-            var responseString = await response.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(responseString);
-            var root = doc.RootElement;
-
-            if (root.TryGetProperty("resultCode", out var resultCode) && resultCode.GetInt32() == 0)
-            {
-                var payUrl = root.GetProperty("payUrl").GetString()!;
-                var qrCodeUrl = root.TryGetProperty("qrCodeUrl", out var qrProp) ? qrProp.GetString() ?? "" : "";
-
-                order.PayUrl = payUrl;
-                order.PaymentMethod = "MoMo";
-                await _orderRepository.UpdateAsync(order);
-
-                return new CreateMomoResponse
-                {
-                    OrderId = order.Id,
-                    PayUrl = payUrl,
-                    QrCodeUrl = qrCodeUrl,
-                    Amount = order.FinalAmount,
-                    Message = "Tạo yêu cầu thanh toán MoMo thành công."
-                };
-            }
-
-            var message = root.TryGetProperty("message", out var msg) ? msg.GetString() : "Lỗi không xác định";
-            throw new Exception($"Không thể tạo giao dịch MoMo: {message}");
-        }
-        
-        public async Task<GetMomoResponse> QueryMoMoPaymentStatusAsync(int orderId, int? requesterUserId = null)
-        {
-            var order = await _orderRepository.GetByIdAsync(orderId);
-            if (order == null)
-            {
-                throw new KeyNotFoundException($"Không tìm thấy đơn hàng {orderId}");
-            }
-            if (requesterUserId.HasValue && order.UserId != requesterUserId.Value)
-                throw new UnauthorizedAccessException("Bạn không có quyền xem trạng thái thanh toán đơn này.");
-            if (!string.Equals(order.PaymentMethod, "MoMo", StringComparison.OrdinalIgnoreCase)
-                || string.IsNullOrWhiteSpace(order.MoMoRequestId))
-                throw new InvalidOperationException("Đơn chưa có giao dịch MoMo để kiểm tra.");
-
-            var partnerCode = Environment.GetEnvironmentVariable("PARTNERCODE");
-            var accessKey = Environment.GetEnvironmentVariable("ACCESSKEY");
-            var secretKey = Environment.GetEnvironmentVariable("SECRETKEY") ?? "";
-            var endpoint = Environment.GetEnvironmentVariable("QUERYURL");
-            if (string.IsNullOrWhiteSpace(partnerCode) || string.IsNullOrWhiteSpace(accessKey)
-                || string.IsNullOrWhiteSpace(secretKey) || string.IsNullOrWhiteSpace(endpoint))
-                throw new InvalidOperationException("Chưa cấu hình đầy đủ API tra cứu MoMo.");
-
-            var requestId = order.MoMoRequestId ?? Guid.NewGuid().ToString();
-
-            var rawHash = $"accessKey={accessKey}&orderId={orderId}&partnerCode={partnerCode}&requestId={requestId}";
-            var signature = _hasher.ComputeHmacSha256(rawHash, secretKey);
-
-            var payload = new
-            {
-                partnerCode,
-                accessKey,
-                requestId,
-                orderId = orderId.ToString(),
-                signature,
-                lang = "vi"
-            };
-
-            var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-            var response = await _httpClient.PostAsync(endpoint, content);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new Exception("Lỗi kết nối tới cổng kiểm tra giao dịch MoMo.");
-            }
-
-            var responseString = await response.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(responseString);
-            var root = doc.RootElement;
-
-            string message = root.TryGetProperty("message", out var msgProp) ? msgProp.GetString() ?? "" : "Không có thông điệp";
-            string deeplink = root.TryGetProperty("deeplink", out var deeplinkProp) ? deeplinkProp.GetString() ?? "" : "Không có deeplink";
-            string qrCodeUrl = root.TryGetProperty("qrCodeUrl", out var qrProp) ? qrProp.GetString() ?? "" : "Không có mã QR";
-            string deeplinkWebInApp = root.TryGetProperty("deeplinkWebInApp", out var deeplinkWIAProp) ? deeplinkWIAProp.GetString() ?? "" : "Không có deeplink web in app";
-
-            var responseAmount = JsonText(root, "amount");
-            var responseExtraData = JsonText(root, "extraData");
-            var responseMessage = JsonText(root, "message");
-            var responseOrderId = JsonText(root, "orderId");
-            var responsePartnerCode = JsonText(root, "partnerCode");
-            var responsePayType = JsonText(root, "payType");
-            var responseRequestId = JsonText(root, "requestId");
-            var responseTime = JsonText(root, "responseTime");
-            var responseResultCode = JsonText(root, "resultCode");
-            var responseTransId = JsonText(root, "transId");
-            var responseSignature = JsonText(root, "signature");
-            var responseRawHash = $"accessKey={accessKey}&amount={responseAmount}&extraData={responseExtraData}"
-                + $"&message={responseMessage}&orderId={responseOrderId}&partnerCode={responsePartnerCode}"
-                + $"&payType={responsePayType}&requestId={responseRequestId}&responseTime={responseTime}"
-                + $"&resultCode={responseResultCode}&transId={responseTransId}";
-            if (!SecureEquals(_hasher.ComputeHmacSha256(responseRawHash, secretKey), responseSignature)
-                || !SecureEquals(partnerCode ?? string.Empty, responsePartnerCode))
-                throw new UnauthorizedAccessException("Chữ ký phản hồi tra cứu MoMo không hợp lệ.");
-
-            if (int.TryParse(responseResultCode, out var successfulResult) && successfulResult == 0)
-            {
-                if (responseOrderId != orderId.ToString(CultureInfo.InvariantCulture)
-                    || !SecureEquals(requestId, responseRequestId)
-                    || !decimal.TryParse(responseAmount, NumberStyles.Number, CultureInfo.InvariantCulture, out var paidAmount)
-                    || paidAmount != decimal.Truncate(order.FinalAmount))
-                    throw new InvalidOperationException("Phản hồi MoMo không khớp giao dịch của đơn hàng.");
-                order.IsPaid = await ConfirmReconciledPaymentAsync(order.Id, "MoMo", order.FinalAmount);
-            }
-
-            return new GetMomoResponse
-            {
-                OrderId = order.Id,
-                RequestId = requestId,
-                IsPaid = order.IsPaid,
-                PaymentUrl = order.PayUrl ?? string.Empty,
-                Deeplink = deeplink,
-                QrCodeUrl = qrCodeUrl,
-                DeeplinkWebInApp = deeplinkWebInApp,
-                Message = message
-            };
-        }
-
-        public async Task HandleMoMoIpnAsync(JsonElement ipnData)
-        {
-            var partnerCode = Environment.GetEnvironmentVariable("PARTNERCODE");
-            var accessKey = Environment.GetEnvironmentVariable("ACCESSKEY");
-            var secretKey = Environment.GetEnvironmentVariable("SECRETKEY");
-            if (string.IsNullOrWhiteSpace(partnerCode) || string.IsNullOrWhiteSpace(accessKey)
-                || string.IsNullOrWhiteSpace(secretKey))
-                throw new InvalidOperationException("Chưa cấu hình khóa xác thực MoMo.");
-
-            var amountText = JsonText(ipnData, "amount");
-            var extraData = JsonText(ipnData, "extraData");
-            var message = JsonText(ipnData, "message");
-            var orderIdText = JsonText(ipnData, "orderId");
-            var orderInfo = JsonText(ipnData, "orderInfo");
-            var orderType = JsonText(ipnData, "orderType");
-            var callbackPartnerCode = JsonText(ipnData, "partnerCode");
-            var payType = JsonText(ipnData, "payType");
-            var requestId = JsonText(ipnData, "requestId");
-            var responseTime = JsonText(ipnData, "responseTime");
-            var resultCodeText = JsonText(ipnData, "resultCode");
-            var transId = JsonText(ipnData, "transId");
-            var suppliedSignature = JsonText(ipnData, "signature");
-            var rawHash = $"accessKey={accessKey}&amount={amountText}&extraData={extraData}"
-                + $"&message={message}&orderId={orderIdText}&orderInfo={orderInfo}&orderType={orderType}"
-                + $"&partnerCode={callbackPartnerCode}&payType={payType}&requestId={requestId}"
-                + $"&responseTime={responseTime}&resultCode={resultCodeText}&transId={transId}";
-            var expectedSignature = _hasher.ComputeHmacSha256(rawHash, secretKey);
-            if (!SecureEquals(expectedSignature, suppliedSignature)
-                || !SecureEquals(partnerCode, callbackPartnerCode))
-                throw new UnauthorizedAccessException("Chữ ký thông báo MoMo không hợp lệ.");
-            if (!int.TryParse(orderIdText, out var orderId)
-                || !int.TryParse(resultCodeText, out var resultCode)
-                || !decimal.TryParse(amountText, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
-                throw new InvalidOperationException("Dữ liệu thông báo MoMo không hợp lệ.");
-
-            await using var transaction = await _workflow.BeginWorkflowTransactionAsync();
-            await WorkflowSupport.LockOrderAsync(_workflow, orderId);
-            var order = await _workflow.Set<Order>().Include(item => item.OrderItems)
-                .FirstOrDefaultAsync(item => item.Id == orderId)
-                ?? throw new KeyNotFoundException($"Không tìm thấy đơn hàng {orderId}.");
-            if (!string.Equals(order.PaymentMethod, "MoMo", StringComparison.OrdinalIgnoreCase)
-                || !SecureEquals(order.MoMoRequestId ?? string.Empty, requestId)
-                || amount != decimal.Truncate(order.FinalAmount))
-                throw new InvalidOperationException("Thông báo MoMo không khớp giao dịch của đơn hàng.");
-
-            if (resultCode != 0)
-            {
-                if (!order.IsPaid && order.Status == OrderStatus.Pending)
-                {
-                    order.PayUrl = null;
-                    order.UpdatedBy = "MoMo-IPN";
-                    WorkflowSupport.Audit(_workflow, "OnlinePaymentAttemptFailed", "Order", order.Id, null,
-                        new { Method = "MoMo", ResultCode = resultCode, Message = message },
-                        details: "Giữ đơn trong cửa sổ 15 phút để khách có thể thử lại.");
-                    await _workflow.SaveChangesAsync();
-                }
-                await transaction.CommitAsync();
-                return;
-            }
-            if (order.IsPaid)
-            {
-                await transaction.CommitAsync();
-                return;
-            }
-            if (order.Status != OrderStatus.Pending)
-                throw new InvalidOperationException("Đơn không còn chờ thanh toán; cần đối soát thủ công giao dịch đến muộn.");
-
-            order.IsPaid = true;
-            order.UpdatedBy = "MoMo-IPN";
-            WorkflowSupport.Audit(_workflow, "OnlinePaymentConfirmed", "Order", order.Id,
-                new { IsPaid = false }, new { order.IsPaid, Method = "MoMo", Amount = amount, TransId = transId });
-            await _workflow.SaveChangesAsync();
-            await _loyalty.ProcessPaidDigitalOrderAsync(order.Id);
-            await transaction.CommitAsync();
         }
 
         public async Task<bool> IsOrderOnlinePaidAsync(int orderId, int requesterUserId)
@@ -731,7 +476,7 @@ namespace AncientBook.Application.Services
         {
             var unpaidOrders = await _workflow.Set<Order>().AsNoTracking()
                 .Where(order => !order.IsPaid && order.Status == OrderStatus.Pending
-                    && (order.PaymentMethod == "MoMo" || order.PaymentMethod == "SePay"))
+                    && order.PaymentMethod == "SePay")
                 .OrderBy(order => order.OrderDate).Take(100).ToListAsync(cancellationToken);
             var reconciledCount = 0;
 
@@ -741,9 +486,7 @@ namespace AncientBook.Application.Services
                 var paid = false;
                 try
                 {
-                    if (order.PaymentMethod == "MoMo" && !string.IsNullOrWhiteSpace(order.MoMoRequestId))
-                        paid = (await QueryMoMoPaymentStatusAsync(order.Id)).IsPaid;
-                    else if (order.PaymentMethod == "SePay")
+                    if (order.PaymentMethod == "SePay")
                         paid = await VerifySePayTransactionAsync(order, cancellationToken);
                     if (paid) reconciledCount++;
                 }
@@ -851,7 +594,7 @@ namespace AncientBook.Application.Services
                 .FirstOrDefaultAsync(item => item.Id == orderId);
             if (order == null || order.IsPaid || order.Status != OrderStatus.Pending
                 || !IsPaymentExpired(order)
-                || order.PaymentMethod is not ("MoMo" or "SePay"))
+                || order.PaymentMethod != "SePay")
             {
                 await transaction.CommitAsync();
                 return false;

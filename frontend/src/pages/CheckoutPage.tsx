@@ -104,7 +104,7 @@ export const CheckoutPage: React.FC = () => {
 
     useEffect(() => {
         if (hasOnlineItem && paymentMethod === 'cod') {
-            setPaymentMethod('momo');
+            setPaymentMethod('sepay');
         }
     }, [hasOnlineItem, paymentMethod, setPaymentMethod]);
 
@@ -367,10 +367,6 @@ export const CheckoutPage: React.FC = () => {
                                     <div><h4>Thanh toán khi nhận hàng (COD)</h4></div>
                                 </label>
                             )}
-                            <label className={styles.paymentOptionItem}>
-                                <input type="radio" value="momo" checked={paymentMethod === 'momo'} onChange={() => setPaymentMethod('momo')} />
-                                <div><h4>Ví điện tử MoMo</h4></div>
-                            </label>
                             {/* Add SePay Option */}
                             <label className={styles.paymentOptionItem}>
                                 <input type="radio" value="sepay" checked={paymentMethod === 'sepay'} onChange={() => setPaymentMethod('sepay')} />

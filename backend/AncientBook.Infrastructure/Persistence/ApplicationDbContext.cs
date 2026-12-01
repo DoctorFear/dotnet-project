@@ -13,13 +13,13 @@ namespace AncientBook.Infrastructure.Persistence
         public Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginWorkflowTransactionAsync() =>
             Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         public Task LockOrderAsync(int id) => Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT [Id] FROM [Orders] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {id}");
+            $"SELECT \"Id\" FROM \"Orders\" WHERE \"Id\" = {id} FOR UPDATE");
         public Task LockUserAsync(int id) => Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT [Id] FROM [Users] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {id}");
+            $"SELECT \"Id\" FROM \"Users\" WHERE \"Id\" = {id} FOR UPDATE");
         public Task LockBookAsync(int id) => Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT [Id] FROM [Books] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {id}");
+            $"SELECT \"Id\" FROM \"Books\" WHERE \"Id\" = {id} FOR UPDATE");
         public Task LockShipperAsync(int id) => Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT [Id] FROM [Shippers] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {id}");
+            $"SELECT \"Id\" FROM \"Shippers\" WHERE \"Id\" = {id} FOR UPDATE");
 
         public DbSet<User> Users => Set<User>();
 
@@ -96,7 +96,7 @@ namespace AncientBook.Infrastructure.Persistence
             modelBuilder.Entity<Shipper>().HasOne(s => s.User).WithMany()
                 .HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<Shipper>().HasIndex(s => s.UserId).IsUnique()
-                .HasFilter("[UserId] IS NOT NULL");
+                .HasFilter("\"UserId\" IS NOT NULL");
             modelBuilder.Entity<Order>().Property(o => o.PackingIssue).HasMaxLength(1000);
             modelBuilder.Entity<Order>().Property(o => o.CodCollectedAmount).HasPrecision(18, 2);
             modelBuilder.Entity<Order>().Property(o => o.CodSettlementStatus).HasMaxLength(30);
@@ -109,7 +109,7 @@ namespace AncientBook.Infrastructure.Persistence
             modelBuilder.Entity<FPoints>().Property(p => p.SourceKey).HasMaxLength(200);
             modelBuilder.Entity<FPoints>().Property(p => p.Description).HasMaxLength(1000);
             modelBuilder.Entity<FPoints>().HasIndex(p => p.SourceKey).IsUnique()
-                .HasFilter("[SourceKey] IS NOT NULL");
+                .HasFilter("\"SourceKey\" IS NOT NULL");
             modelBuilder.Entity<FPoints>().HasIndex(p => new { p.UserId, p.CreatedAt });
             modelBuilder.Entity<FPoints>().Property(p => p.Status).HasConversion<string>()
                 .HasMaxLength(20).HasDefaultValue(AncientBook.Domain.Enums.PointStatus.Available);
@@ -560,7 +560,7 @@ namespace AncientBook.Infrastructure.Persistence
             {
                 entity.ToTable("BookReviews", t =>
                 {
-                    t.HasCheckConstraint("CK_BookReview_Rating", "[Rating] BETWEEN 1 AND 5");
+                    t.HasCheckConstraint("CK_BookReview_Rating", "\"Rating\" BETWEEN 1 AND 5");
                 });
 
                 entity.HasKey(r => r.Id);

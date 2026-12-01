@@ -23,13 +23,15 @@ export const OrderDetailPage: React.FC = () => {
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         let active = true;
+        const loadDetail = () => {
+            getOrderDetail(id ?? '').then(data => { if (active) setOrder(presentOrder(data)); })
+                .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Không thể tải thông tin chi tiết đơn hàng.'); })
+                .finally(() => { if (active) setIsLoading(false); });
+        };
         queueMicrotask(() => { if (active) { setIsLoading(true); setError(null); } });
-        getOrderDetail(id ?? '').then(data => { if (active) setOrder(presentOrder(data)); })
-            .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Không thể tải thông tin chi tiết đơn hàng.'); })
-            .finally(() => { if (active) setIsLoading(false); });
-        const update = () => setOrder(current => current ? presentOrder(current) : current);
-        window.addEventListener('order-history-changed', update);
-        return () => { active = false; window.removeEventListener('order-history-changed', update); };
+        loadDetail();
+        window.addEventListener('order-history-changed', loadDetail);
+        return () => { active = false; window.removeEventListener('order-history-changed', loadDetail); };
     }, [id]);
 
     // Hàm hiển thị phân loại Sách Vật Lý (Số lượng) hoặc E-Book (Thời hạn thuê)

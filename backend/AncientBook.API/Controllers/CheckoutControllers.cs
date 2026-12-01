@@ -60,22 +60,6 @@ namespace AncientBook.API.Controllers
             }
         }
 
-        [HttpPost("{orderId}/momo-payment")]
-        [Authorize(Roles = "Member")]
-        public async Task<IActionResult> CreateMoMoPayment(int orderId)
-        {
-
-            try
-            {
-                var payUrl = await _checkoutService.CreatePaymentUrlAsync(orderId, GetCurrentUserId());
-                return Ok(new { payUrl });
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
-
         [HttpPost("{orderId}/vn-payment")]
         [Authorize(Roles = "Member")]
         public async Task<IActionResult> CreateVnPayPayment(int orderId)
@@ -125,40 +109,6 @@ namespace AncientBook.API.Controllers
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
-            }
-        }
-
-        [HttpPost("momo-ipn")]
-        [AllowAnonymous]
-        public async Task<IActionResult> MoMoIpn([FromBody] JsonElement ipnPayload)
-        {
-            try
-            {
-                await _checkoutService.HandleMoMoIpnAsync(ipnPayload);
-                return Ok(new { resultCode = 0, message = "Received" });
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { resultCode = 1, message = ex.Message });
-            }
-        }
-
-        [HttpGet("{orderId}/check-status")]
-        [Authorize(Roles = "Member")]
-        public async Task<IActionResult> CheckPaymentStatus(int orderId)
-        {
-            try
-            {
-                GetMomoResponse response = await _checkoutService.QueryMoMoPaymentStatusAsync(orderId, GetCurrentUserId());
-                return Ok(response);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { message = ex.Message });
             }
         }
 

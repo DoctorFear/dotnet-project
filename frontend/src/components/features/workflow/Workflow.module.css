@@ -259,12 +259,16 @@
   backdrop-filter: blur(3px);
 }
 .dialogHeading {
-  padding: 22px 24px;
+  padding: 18px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--hairline);
   gap: 14px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafd;
 }
 .dialogHeading h2 {
   font-size: 18px;
@@ -300,6 +304,15 @@
   border-radius: 22px 22px 0 0;
   max-height: 87dvh;
   padding-bottom: env(safe-area-inset-bottom);
+}
+.wideDialog {
+  width: min(820px, calc(100% - 32px));
+  max-height: 90dvh;
+  margin: auto;
+  overflow-y: auto;
+  border: 1px solid #d5e0f2;
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(7, 18, 51, 0.35);
 }
 .tableScroll {
   overflow: auto;

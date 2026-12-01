@@ -197,7 +197,7 @@ public partial class FPointService
                 details: $"Đơn #{orderId} không hoàn trả; giữ hạn đổi trả ban đầu.");
             await _db.SaveChangesAsync();
         }
-        if (earn?.Status == PointStatus.Available && order.Status == OrderStatus.Returned)
+        if (earn?.Status == PointStatus.Available && order.Status is OrderStatus.Returned or OrderStatus.Failed)
         {
             await WorkflowSupport.LockUserAsync(_db, order.UserId);
             var user = await _db.Set<User>().FirstAsync(u => u.Id == order.UserId);

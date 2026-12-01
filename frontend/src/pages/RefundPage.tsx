@@ -6,6 +6,7 @@ import Header from '../components/layout/Header';
 import { CheckCircle, X, Camera, Video, Truck, Package, CreditCard } from 'lucide-react';
 import { useRefund } from '../hooks/useRefund';
 import ToastNotification from '../components/common/ToastNotification';
+import { showAlertModal } from '../components/common/AlertModal';
 
 export const RefundPage: React.FC = () => {
     const { orderId } = useParams<{ orderId: string }>();
@@ -35,7 +36,7 @@ export const RefundPage: React.FC = () => {
     const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
             if (imageFiles.length >= 6) {
-                alert('Bạn chỉ được tải lên tối đa 6 hình ảnh!');
+                showAlertModal('Bạn chỉ được tải lên tối đa 6 hình ảnh!');
                 return;
             }
             const file = e.target.files[0];
@@ -48,13 +49,13 @@ export const RefundPage: React.FC = () => {
     const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
             if (videoFile) {
-                alert('Bạn chỉ được tải lên tối đa 1 video!');
+                showAlertModal('Bạn chỉ được tải lên tối đa 1 video!');
                 return;
             }
             const file = e.target.files[0];
 
             if (file.size > 50 * 1024 * 1024) {
-                alert('Dung lượng video không được vượt quá 50MB!');
+                showAlertModal('Dung lượng video không được vượt quá 50MB!');
                 return;
             }
 
@@ -84,12 +85,12 @@ export const RefundPage: React.FC = () => {
         e.preventDefault();
 
         if (!bankAccount.trim()) {
-            alert('Vui lòng nhập thông tin tài khoản nhận tiền hoàn!');
+            showAlertModal('Vui lòng nhập thông tin tài khoản nhận tiền hoàn!');
             return;
         }
         
         if (!orderId) {
-            alert('Không tìm thấy mã đơn hàng!');
+            showAlertModal('Không tìm thấy mã đơn hàng!');
             return;
         }
 

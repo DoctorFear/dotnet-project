@@ -9,6 +9,7 @@ export interface CreateCheckoutRequest {
     userId: number;
     pointsUsed?: number | null;
     shippingAddress: string;
+    paymentMethod?: string;
     items: CheckoutItemDto[];
 }
 
@@ -20,13 +21,4 @@ export interface CreateCheckoutResponse {
     finalAmount: number;
     orderDate: string;
     message: string;
-}
-
-export interface CreateMomoResponse {
-    orderId: number;
-    payUrl: string;
-    qrCodeUrl: string;
-    amount: number;
-    message: string;
-    
 }

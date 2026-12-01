@@ -74,11 +74,13 @@ export default function PackingDetailModal({
         || (detail ? `ORD-${String(detail.orderId).padStart(8, '0')}` : 'Đang tải...');
 
     return (
+        <>
         <WorkflowModal
             title={`${prepared ? 'Kết quả đóng gói' : 'Soạn sách & đóng gói'} · ${orderCode}`}
             onClose={close}
             busy={packing.busy}
-            sheet
+            wide
+            draggable
         >
             <div className={common.dialogBody}>
                 {packing.loadingDetail || !detail ? (
@@ -229,21 +231,22 @@ export default function PackingDetailModal({
                     </button>
                 ))}
             </div>
-
-            {detail && verification && (
-                <PackingConfirmationDialog
-                    open={confirmOpen}
-                    detail={detail}
-                    busy={packing.busy}
-                    onCancel={() => setConfirmOpen(false)}
-                    onConfirm={() => {
-                        void (async () => {
-                            const saved = await packing.save(undefined, verification);
-                            if (saved) setConfirmOpen(false);
-                        })();
-                    }}
-                />
-            )}
         </WorkflowModal>
+
+        {detail && verification && (
+            <PackingConfirmationDialog
+                open={confirmOpen}
+                detail={detail}
+                busy={packing.busy}
+                onCancel={() => setConfirmOpen(false)}
+                onConfirm={() => {
+                    void (async () => {
+                        const saved = await packing.save(undefined, verification);
+                        if (saved) setConfirmOpen(false);
+                    })();
+                }}
+            />
+        )}
+        </>
     );
 }

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, PackageCheck, Printer, X } from 'lucide-react';
 import type { PackingDetail } from '../../../types/workflow';
 import styles from './PackingConfirmationDialog.module.css';
@@ -17,19 +18,63 @@ export default function PackingConfirmationDialog({
     onCancel,
     onConfirm,
 }: PackingConfirmationDialogProps) {
+    const dialogRef = useRef<HTMLDialogElement>(null);
+    const [offset, setOffset] = useState({ x: 0, y: 0 });
+    const [dragging, setDragging] = useState(false);
+
+    useEffect(() => {
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        if (open && !dialog.open) {
+            dialog.showModal();
+        } else if (!open && dialog.open) {
+            dialog.close();
+        }
+    }, [open]);
+
     if (!open) return null;
     const quantity = detail.items.reduce((sum, item) => sum + item.quantity, 0);
 
+    const startDrag = (event: React.MouseEvent<HTMLElement>) => {
+        if ((event.target as HTMLElement).closest('button')) return;
+        event.preventDefault();
+        const startX = event.clientX - offset.x;
+        const startY = event.clientY - offset.y;
+        setDragging(true);
+
+        const onMove = (moveEvent: MouseEvent) => {
+            setOffset({ x: moveEvent.clientX - startX, y: moveEvent.clientY - startY });
+        };
+        const onUp = () => {
+            setDragging(false);
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+    };
+
     return (
-        <div className={styles.backdrop} role="presentation" onMouseDown={() => !busy && onCancel()}>
-            <section
-                className={styles.dialog}
-                role="alertdialog"
-                aria-modal="true"
-                aria-labelledby="packing-confirm-title"
-                onMouseDown={(event) => event.stopPropagation()}
-            >
-                <header>
+        <dialog
+            ref={dialogRef}
+            className={styles.dialog}
+            style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="packing-confirm-title"
+            onCancel={(event) => {
+                event.preventDefault();
+                if (!busy) onCancel();
+            }}
+            onClick={(event) => {
+                if (event.target === dialogRef.current && !busy) onCancel();
+            }}
+        >
+                <header
+                    onMouseDown={startDrag}
+                    style={{ cursor: dragging ? 'grabbing' : 'grab', userSelect: 'none' }}
+                    title="Kéo để di chuyển hộp thoại"
+                >
                     <span><PackageCheck size={20} /></span>
                     <div>
                         <strong id="packing-confirm-title">Xác nhận hoàn tất đóng gói</strong>
@@ -62,7 +107,6 @@ export default function PackingConfirmationDialog({
                         <Printer size={15} /> {busy ? 'Đang xác nhận...' : 'Xác nhận & tạo phiếu giao hàng'}
                     </button>
                 </footer>
-            </section>
-        </div>
+        </dialog>
     );
 }

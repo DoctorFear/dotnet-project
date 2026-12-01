@@ -25,16 +25,46 @@ using QuestPDF.Infrastructure;
 using System.Text;
 
 Env.Load();
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var renderPort = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(renderPort))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{renderPort}");
+}
+
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 
+static string ResolvePostgresConnectionString(IConfiguration configuration)
+{
+    var raw = Environment.GetEnvironmentVariable("DATABASE_URL")
+        ?? configuration.GetConnectionString("DefaultConnection")
+        ?? throw new InvalidOperationException("Chưa cấu hình chuỗi kết nối PostgreSQL (DefaultConnection hoặc DATABASE_URL).");
+
+    if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
+        !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        return raw;
+    }
+
+    var uri = new Uri(raw);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var username = Uri.UnescapeDataString(userInfo[0]);
+    var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : "";
+    var database = uri.AbsolutePath.TrimStart('/');
+    var port = uri.Port > 0 ? uri.Port : 5432;
+
+    return $"Host={uri.Host};Port={port};Database={database};Username={username};Password={password};SSL Mode=Require;Trust Server Certificate=true";
+}
+
 // DbContext
+var postgresConnectionString = ResolvePostgresConnectionString(builder.Configuration);
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(postgresConnectionString));
 
 builder.Services.AddScoped<AncientBook.Application.Interfaces.IApplicationDbContext>(provider =>
     provider.GetRequiredService<ApplicationDbContext>());
@@ -268,7 +298,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseStaticFiles();
-if (!app.Environment.IsDevelopment())
+if (!app.Environment.IsDevelopment() && string.Equals(Environment.GetEnvironmentVariable("ENABLE_HTTPS_REDIRECT"), "true", StringComparison.OrdinalIgnoreCase))
 {
     app.UseHttpsRedirection();
 }

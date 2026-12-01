@@ -20,8 +20,9 @@ namespace AncientBook.Application.Services
         private readonly HttpClient _httpClient;
         private readonly ILogger<OrderService> _logger;
         private readonly IWorkflowDbContext _workflow;
+        private readonly IFPointService _loyalty;
 
-        public OrderService(IOrderRepository orderRepository, IInventoryRepository inventoryRepository, IHmacSha256Hasher hasher, HttpClient httpClient, ILogger<OrderService> logger, IWorkflowDbContext workflow)
+        public OrderService(IOrderRepository orderRepository, IInventoryRepository inventoryRepository, IHmacSha256Hasher hasher, HttpClient httpClient, ILogger<OrderService> logger, IWorkflowDbContext workflow, IFPointService loyalty)
         {
             _orderRepository = orderRepository;
             _inventoryRepository = inventoryRepository;
@@ -29,6 +30,7 @@ namespace AncientBook.Application.Services
             _httpClient = httpClient;
             _logger = logger;
             _workflow = workflow;
+            _loyalty = loyalty;
         }
 
         public async Task<bool> UpdateOrderStatusAsync(int orderId, OrderStatus newStatus, string? updatedBy = null)
@@ -39,26 +41,125 @@ namespace AncientBook.Application.Services
                 .FirstOrDefaultAsync(o => o.Id == orderId)
                 ?? throw new KeyNotFoundException($"Không tìm thấy đơn hàng với ID: {orderId}");
 
-            if (order.Status != OrderStatus.Pending || newStatus != OrderStatus.Confirmed)
+            if (newStatus == OrderStatus.Failed)
+            {
+                if (order.Status == OrderStatus.Failed)
+                    throw new InvalidOperationException("Đơn hàng đã ở trạng thái Thất bại.");
+
+                var prevStatus = order.Status;
+                var wasPaid = order.IsPaid;
+                order.Status = OrderStatus.Failed;
+                order.PayUrl = null;
+                order.IsPaid = false;
+                order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
+                order.UpdatedBy = string.IsNullOrWhiteSpace(updatedBy) ? "Admin" : updatedBy;
+                var failActorId = int.TryParse(updatedBy, out var parsedFailActorId) ? parsedFailActorId : (int?)null;
+
+                if (prevStatus != OrderStatus.Returned)
+                {
+                    foreach (var item in order.OrderItems.Where(i => i.PurchaseType == PurchaseType.Physical))
+                    {
+                        await _inventoryRepository.IncreaseStockAsync(item.BookId, item.Quantity);
+                    }
+                }
+
+                WorkflowSupport.StatusHistory(_workflow, order, prevStatus, order.UpdatedBy,
+                    "Admin/Staff chuyển trạng thái đơn hàng sang Thất bại.");
+                WorkflowSupport.Audit(_workflow, "OrderMarkedFailedByAdmin", "Order", orderId,
+                    new { Status = prevStatus, IsPaid = wasPaid },
+                    new { order.Status, order.IsPaid },
+                    failActorId,
+                    $"Admin/Staff chuyển đơn #{orderId} từ {prevStatus} sang Thất bại.");
+                WorkflowSupport.Notify(_workflow,
+                    $"Đơn #{orderId} đã được chuyển sang trạng thái Thất bại.",
+                    orderId, order.UserId);
+                await _workflow.SaveChangesAsync();
+                await _loyalty.ReconcileOrderPointsAsync(orderId);
+                await transaction.CommitAsync();
+                _logger.LogInformation("Admin/Staff đã chuyển đơn hàng #{OrderId} từ {OldStatus} sang Thất bại.", orderId, prevStatus);
+                return true;
+            }
+
+            if (order.Status == OrderStatus.ReturnApproved && newStatus == OrderStatus.Returned)
+            {
+                var prevStatus = order.Status;
+                order.Status = OrderStatus.Returned;
+                order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
+                order.UpdatedBy = string.IsNullOrWhiteSpace(updatedBy) ? "Admin" : updatedBy;
+                var returnActorId = int.TryParse(updatedBy, out var parsedReturnActorId) ? parsedReturnActorId : (int?)null;
+
+                foreach (var item in order.OrderItems.Where(i => i.PurchaseType == PurchaseType.Physical))
+                {
+                    await _inventoryRepository.IncreaseStockAsync(item.BookId, item.Quantity);
+                }
+
+                WorkflowSupport.StatusHistory(_workflow, order, prevStatus, order.UpdatedBy,
+                    "Admin/Staff xác nhận hoàn trả thành công.");
+                WorkflowSupport.Audit(_workflow, "OrderReturnedByAdmin", "Order", orderId,
+                    new { Status = prevStatus }, new { order.Status }, returnActorId,
+                    $"Admin/Staff chuyển đơn #{orderId} từ Đã duyệt hoàn trả sang Hoàn trả thành công.");
+                WorkflowSupport.Notify(_workflow,
+                    $"Đơn #{orderId} đã hoàn trả thành công.",
+                    orderId, order.UserId);
+                await _workflow.SaveChangesAsync();
+                await _loyalty.ReconcileOrderPointsAsync(orderId);
+                await transaction.CommitAsync();
+                _logger.LogInformation("Đã chuyển đơn hàng #{OrderId} sang Hoàn trả thành công.", orderId);
+                return true;
+            }
+
+            bool hasPhysical = order.OrderItems.Any(item => item.PurchaseType == PurchaseType.Physical);
+
+            if (order.Status != OrderStatus.Pending)
                 throw new InvalidOperationException(
-                    "Chức năng này chỉ xác nhận đơn Chờ xác nhận. Hãy dùng màn hình Đóng gói/Điều phối/Giao nhận cho các bước tiếp theo.");
-            if (!order.OrderItems.Any(item => item.PurchaseType == PurchaseType.Physical))
-                throw new InvalidOperationException("Chỉ xác nhận kho qua chức năng này đối với đơn có sách giấy.");
+                    "Chức năng này chỉ cập nhật đơn đang ở trạng thái Chờ xác nhận.");
+
+            if (hasPhysical && newStatus != OrderStatus.Confirmed)
+                throw new InvalidOperationException(
+                    "Đơn sách vật lý chỉ có thể chuyển từ Chờ xác nhận sang Đã xác nhận. Hãy dùng màn hình Đóng gói/Điều phối/Giao nhận cho các bước tiếp theo.");
+
+            if (!hasPhysical && newStatus != OrderStatus.Completed)
+                throw new InvalidOperationException(
+                    "Đơn E-Book / Thuê sách chỉ có thể chuyển từ Chờ xác nhận sang Hoàn thành.");
 
             var previousStatus = order.Status;
-            order.Status = OrderStatus.Confirmed;
+            order.Status = newStatus;
             order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
             order.UpdatedBy = string.IsNullOrWhiteSpace(updatedBy) ? "Staff" : updatedBy;
             var actorId = int.TryParse(updatedBy, out var parsedActorId) ? parsedActorId : (int?)null;
-            WorkflowSupport.StatusHistory(_workflow, order, previousStatus, order.UpdatedBy,
-                "Nhân viên xác nhận đơn; chuyển sang hàng đợi UC35.");
-            WorkflowSupport.Audit(_workflow, "OrderConfirmed", "Order", orderId,
-                new { Status = previousStatus }, new { order.Status }, actorId);
-            WorkflowSupport.Notify(_workflow, $"Đơn #{orderId} đã được xác nhận và chuyển sang khâu đóng gói.",
-                orderId, order.UserId);
-            await _workflow.SaveChangesAsync();
-            await transaction.CommitAsync();
-            _logger.LogInformation("Đã xác nhận đơn hàng #{OrderId}; đơn chuyển sang hàng đợi đóng gói.", orderId);
+
+            if (hasPhysical)
+            {
+                bool hasDigital = order.OrderItems.Any(i => i.PurchaseType is PurchaseType.EBook or PurchaseType.Rental);
+                WorkflowSupport.StatusHistory(_workflow, order, previousStatus, order.UpdatedBy,
+                    hasDigital
+                        ? "Nhân viên xác nhận đơn; kích hoạt E-Book/Thuê vào tài khoản và chuyển sách vật lý sang hàng đợi UC35."
+                        : "Nhân viên xác nhận đơn; chuyển sang hàng đợi UC35.");
+                WorkflowSupport.Audit(_workflow, "OrderConfirmed", "Order", orderId,
+                    new { Status = previousStatus }, new { order.Status, DigitalActivated = hasDigital }, actorId);
+                WorkflowSupport.Notify(_workflow,
+                    hasDigital
+                        ? $"Đơn #{orderId} đã được xác nhận. Sách E-Book / Thuê đã được đưa vào Thư viện của bạn; sách vật lý đang chuyển sang khâu đóng gói."
+                        : $"Đơn #{orderId} đã được xác nhận và chuyển sang khâu đóng gói.",
+                    orderId, order.UserId);
+                await _workflow.SaveChangesAsync();
+                await transaction.CommitAsync();
+                _logger.LogInformation("Đã xác nhận đơn hàng #{OrderId}; đơn chuyển sang hàng đợi đóng gói.", orderId);
+            }
+            else
+            {
+                if (!order.IsPaid) order.IsPaid = true;
+                WorkflowSupport.StatusHistory(_workflow, order, previousStatus, order.UpdatedBy,
+                    "Nhân viên xác nhận hoàn thành đơn E-Book / Thuê sách.");
+                WorkflowSupport.Audit(_workflow, "DigitalOrderCompleted", "Order", orderId,
+                    new { Status = previousStatus }, new { order.Status, order.IsPaid }, actorId);
+                WorkflowSupport.Notify(_workflow, $"Đơn #{orderId} đã hoàn thành. Bạn có thể đọc sách trong Thư viện của tôi.",
+                    orderId, order.UserId);
+                await _workflow.SaveChangesAsync();
+                await _loyalty.AwardCompletedOrderAsync(orderId);
+                await transaction.CommitAsync();
+                _logger.LogInformation("Đã hoàn thành đơn E-Book/Thuê #{OrderId}.", orderId);
+            }
             return true;
         }
 
@@ -119,12 +220,11 @@ namespace AncientBook.Application.Services
 
             if (order.IsPaid)
             {
-                await ProcessMoMoRefundAsync(order);
                 order.IsPaid = false;
             }
             else
             {
-                _logger.LogInformation("Đơn hàng #{OrderId} CHƯA thanh toán, bỏ qua bước hoàn tiền MoMo.", orderId);
+                _logger.LogInformation("Đơn hàng #{OrderId} CHƯA thanh toán.", orderId);
             }
 
             WorkflowSupport.Audit(_workflow, "OrderCancelled", "Order", orderId,
@@ -135,6 +235,7 @@ namespace AncientBook.Application.Services
             await _workflow.SaveChangesAsync();
 
             await _orderRepository.UpdateAsync(order);
+            await _loyalty.ReconcileOrderPointsAsync(orderId);
             await transaction.CommitAsync();
             _logger.LogInformation("Cập nhật trạng thái đơn hàng #{OrderId} thành công từ {OldStatus} sang {NewStatus}", orderId, previousStatus, order.Status);
 
@@ -152,6 +253,10 @@ namespace AncientBook.Application.Services
             if (order.Status != OrderStatus.Completed)
             {
                 throw new InvalidOperationException($"Không thể hoàn đơn hàng đã ở trạng thái hiện tại ({order.Status}).");
+            }
+            if (order.ReceiptConfirmedAt.HasValue)
+            {
+                throw new InvalidOperationException("Bạn đã xác nhận nhận hàng và kết thúc quyền đổi trả/hoàn tiền của đơn này.");
             }
 
             var previousStatus = order.Status;
@@ -241,59 +346,6 @@ namespace AncientBook.Application.Services
         public async Task<OrderResponseDto?> GetOrderByIdAsync(int orderId)
         {
             return await _orderRepository.GetOrderDtoByIdAsync(orderId);
-        }
-
-        private async Task ProcessMoMoRefundAsync(Order order)
-        {
-            try
-            {
-                var partnerCode = Environment.GetEnvironmentVariable("PARTNERCODE");
-                var accessKey = Environment.GetEnvironmentVariable("ACCESSKEY");
-                var secretKey = Environment.GetEnvironmentVariable("SECRETKEY") ?? "";
-                var refundEndpoint = Environment.GetEnvironmentVariable("REFUNDURL");
-
-                var requestId = Guid.NewGuid().ToString();
-                var orderIdStr = order.Id.ToString();
-                var amount = ((long)order.FinalAmount).ToString();
-                var description = $"Hoàn tiền đơn hàng #{order.Id} tại AncientBook";
-
-                var rawHash = $"accessKey={accessKey}&amount={amount}&description={description}&orderId={orderIdStr}&partnerCode={partnerCode}&requestId={requestId}";
-                var signature = _hasher.ComputeHmacSha256(rawHash, secretKey);
-
-                var payload = new
-                {
-                    partnerCode,
-                    accessKey,
-                    requestId,
-                    orderId = orderIdStr,
-                    amount,
-                    description,
-                    signature
-                };
-
-                var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-                var response = await _httpClient.PostAsync(refundEndpoint, content);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    var responseString = await response.Content.ReadAsStringAsync();
-                    using var doc = JsonDocument.Parse(responseString);
-                    var root = doc.RootElement;
-
-                    if (root.TryGetProperty("resultCode", out var resultCode) && resultCode.GetInt32() == 0)
-                    {
-                        _logger.LogInformation("Hoàn tiền MoMo thành công cho đơn hàng #{OrderId}", order.Id);
-                        order.IsPaid = false;
-                        return;
-                    }
-                }
-
-                _logger.LogError("Gọi API hoàn tiền MoMo thất bại cho đơn hàng #{OrderId}", order.Id);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Lỗi ngoại lệ khi thực hiện gọi API hoàn tiền MoMo cho đơn hàng #{OrderId}", order.Id);
-            }
         }
     }
 }

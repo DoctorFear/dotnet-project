@@ -75,7 +75,8 @@ export const useOrderManagement = () => {
             addToast('Cập nhật trạng thái thành công.', 'success');
             await loadOrders();
             if (selectedOrder && selectedOrder.id === id) {
-                setSelectedOrder({ ...selectedOrder, status: newStatus });
+                const refreshed = await getOrderDetail(id).catch(() => null);
+                setSelectedOrder(refreshed ?? { ...selectedOrder, status: newStatus });
             }
             return true;
         } catch (err) {

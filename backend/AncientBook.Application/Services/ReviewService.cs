@@ -32,13 +32,25 @@ namespace AncientBook.Application.Services
             if (order.UserId != userId) throw new InvalidOperationException("Đơn hàng không thuộc về bạn.");
             var now = TimeZoneHelper.GetVietnamTime();
             var verifiedItem = order.OrderItems.Where(i => i.BookId == request.BookId &&
-                (i.PurchaseType == PurchaseType.Physical && order.Status == OrderStatus.Completed && order.IsPaid ||
+                (i.PurchaseType == PurchaseType.Physical && order.Status == OrderStatus.Completed && order.IsPaid && order.ReceiptConfirmedAt.HasValue ||
+                 i.PurchaseType == PurchaseType.EBook && order.Status == OrderStatus.Completed && order.IsPaid ||
                  i.PurchaseType == PurchaseType.Rental && order.IsPaid && order.Status == OrderStatus.Completed &&
                  i.RentalStartDate.HasValue && i.RentalStartDate <= now))
                 .OrderBy(i => i.PurchaseType).ThenBy(i => i.Id).FirstOrDefault();
-            if (verifiedItem == null) throw new InvalidOperationException("Sách không thuộc giao dịch mua/thuê đã hoàn tất.");
-            if (await _db.Set<BookReview>().AnyAsync(r => r.UserId == userId && r.OrderId == request.OrderId))
-                throw new InvalidOperationException("Giao dịch này đã được đánh giá. Hãy chỉnh sửa đánh giá cũ.");
+            if (verifiedItem == null)
+            {
+                if (order.OrderItems.Any(i => i.BookId == request.BookId && i.PurchaseType == PurchaseType.Physical)
+                    && order.Status == OrderStatus.Completed && order.IsPaid && !order.ReceiptConfirmedAt.HasValue)
+                {
+                    throw new InvalidOperationException("Vui lòng xác nhận đã nhận hàng trước khi đánh giá sản phẩm.");
+                }
+                throw new InvalidOperationException("Sách không thuộc giao dịch mua/thuê đã hoàn tất.");
+            }
+            if (await _db.Set<BookReview>().AnyAsync(r => r.UserId == userId && r.OrderId == request.OrderId && r.BookId == request.BookId))
+                throw new InvalidOperationException("Sách này trong đơn hàng đã được đánh giá. Hãy chỉnh sửa đánh giá cũ.");
+            if (verifiedItem.PurchaseType == PurchaseType.Rental
+                && await _db.Set<BookReview>().AnyAsync(r => r.UserId == userId && r.BookId == request.BookId && r.VerifiedPurchaseType == PurchaseType.Rental))
+                throw new InvalidOperationException("Bạn đã đánh giá sách thuê này rồi. Hãy chỉnh sửa đánh giá cũ.");
             await WorkflowSupport.LockBookAsync(_db, request.BookId);
             var book = await _db.Set<Book>().FirstOrDefaultAsync(b => b.Id == request.BookId)
                 ?? throw new KeyNotFoundException("Không tìm thấy sách.");
@@ -47,26 +59,29 @@ namespace AncientBook.Application.Services
                 ?? throw new InvalidOperationException("Tài khoản không hoạt động.");
             var reward = await WorkflowSupport.IntSettingAsync(_db, "REVIEW_REWARD_POINTS", 10);
             var source = $"ReviewOrder:{order.Id}:Earn";
-            if (await _db.Set<FPoints>().AnyAsync(p => p.SourceKey == source))
-                throw new InvalidOperationException("Giao dịch đã nhận điểm đánh giá.");
+            bool alreadyAwardedOrder = await _db.Set<FPoints>().AnyAsync(p => p.SourceKey == source);
+            var awardedPoints = alreadyAwardedOrder ? 0 : reward;
             var review = new BookReview
             {
                 BookId = book.Id, UserId = userId, OrderId = order.Id, Rating = request.Rating,
                 Title = request.Title, Content = request.Content!.Trim(), ImageUrls = request.ImageUrls,
                 IsVerifiedPurchase = true, VerifiedPurchaseType = verifiedItem.PurchaseType,
-                Status = ReviewStatus.Approved, IsPointsAwarded = true
+                Status = ReviewStatus.Approved, IsPointsAwarded = awardedPoints > 0
             };
             _db.Set<BookReview>().Add(review);
-            user.FPoints = checked(user.FPoints + reward);
-            _db.Set<FPoints>().Add(new FPoints { UserId = userId, OrderId = order.Id, PointUsed = -reward,
-                SourceKey = source, Description = $"Thưởng đánh giá sách #{book.Id}, đơn #{order.Id}" });
+            if (awardedPoints > 0)
+            {
+                user.FPoints = checked(user.FPoints + awardedPoints);
+                _db.Set<FPoints>().Add(new FPoints { UserId = userId, OrderId = order.Id, PointUsed = -awardedPoints,
+                    SourceKey = source, Description = $"Thưởng đánh giá sách #{book.Id}, đơn #{order.Id}" });
+            }
             await _db.SaveChangesAsync();
             await RefreshRatingAsync(book);
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
             review.User = user; review.Book = book;
             var response = MapToResponse(review, book.Title);
-            response.RewardPointsAwarded = reward;
+            response.RewardPointsAwarded = awardedPoints;
             return response;
         }
 
@@ -161,21 +176,24 @@ namespace AncientBook.Application.Services
             var now = TimeZoneHelper.GetVietnamTime();
             var query = _db.Set<Order>().AsNoTracking().Where(o => o.UserId == userId
                 && o.Status == OrderStatus.Completed && o.IsPaid
-                && !_db.Set<BookReview>().Any(r => r.UserId == userId && r.OrderId == o.Id)
-                && o.OrderItems.Any(i => i.PurchaseType == PurchaseType.Physical
-                    || i.PurchaseType == PurchaseType.Rental && i.RentalStartDate <= now));
-            if (bookId.HasValue)
-                query = query.Where(o => o.OrderItems.Any(i => i.BookId == bookId.Value
-                    && (i.PurchaseType == PurchaseType.Physical
-                        || i.PurchaseType == PurchaseType.Rental && i.RentalStartDate <= now)));
+                && o.OrderItems.Any(i =>
+                    (!bookId.HasValue || i.BookId == bookId.Value)
+                    && !_db.Set<BookReview>().Any(r => r.UserId == userId && r.OrderId == o.Id && r.BookId == i.BookId)
+                    && (i.PurchaseType == PurchaseType.Physical && o.ReceiptConfirmedAt.HasValue
+                        || i.PurchaseType == PurchaseType.EBook
+                        || i.PurchaseType == PurchaseType.Rental && i.RentalStartDate <= now
+                            && !_db.Set<BookReview>().Any(r => r.UserId == userId && r.BookId == i.BookId && r.VerifiedPurchaseType == PurchaseType.Rental))));
             var count = await query.CountAsync();
             var items = await query.OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.Id)
                 .Skip((pageNumber - 1) * pageSize).Take(pageSize).Select(o => new ReviewEligibleOrderDto
                 {
                     OrderId = o.Id, OrderDate = o.OrderDate,
                     Books = o.OrderItems.Where(i => (!bookId.HasValue || i.BookId == bookId.Value)
-                        && (i.PurchaseType == PurchaseType.Physical
-                            || i.PurchaseType == PurchaseType.Rental && i.RentalStartDate <= now))
+                        && !_db.Set<BookReview>().Any(r => r.UserId == userId && r.OrderId == o.Id && r.BookId == i.BookId)
+                        && (i.PurchaseType == PurchaseType.Physical && o.ReceiptConfirmedAt.HasValue
+                            || i.PurchaseType == PurchaseType.EBook
+                            || i.PurchaseType == PurchaseType.Rental && i.RentalStartDate <= now
+                                && !_db.Set<BookReview>().Any(r => r.UserId == userId && r.BookId == i.BookId && r.VerifiedPurchaseType == PurchaseType.Rental)))
                         .Select(i => new ReviewEligibleBookDto { BookId = i.BookId, Title = i.Book!.Title,
                             CoverImg = i.Book.CoverImg, PurchaseType = i.PurchaseType }).ToList()
                 }).ToListAsync();
