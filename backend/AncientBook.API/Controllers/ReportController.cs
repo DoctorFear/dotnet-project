@@ -40,9 +40,16 @@ namespace AncientBook.API.Controllers
         {
             try
             {
-                var exportedBy = User.FindFirstValue(ClaimTypes.Name)
-                    ?? User.FindFirstValue(ClaimTypes.Email)
-                    ?? "Quản trị viên";
+                var name = User.FindFirstValue(ClaimTypes.Name)?.Trim();
+                var email = User.FindFirstValue(ClaimTypes.Email)?.Trim();
+                var exportedBy = !string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(email)
+                    && !string.Equals(name, email, StringComparison.OrdinalIgnoreCase)
+                    ? $"{name} ({email})"
+                    : !string.IsNullOrWhiteSpace(name)
+                        ? name
+                        : !string.IsNullOrWhiteSpace(email)
+                            ? email
+                            : "Quản trị viên";
                 var pdfBytes = await _reportService.ExportPdfReportAsync(filter, exportedBy, detailed);
                 return File(pdfBytes, "application/pdf", "BaoCao_AncientBook.pdf");
             }
