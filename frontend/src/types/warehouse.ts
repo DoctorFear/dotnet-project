@@ -58,6 +58,17 @@ export interface CreatePurchaseOrderPayload {
     }[];
 }
 
+export interface UpdatePurchaseOrderPayload {
+    supplierId: number;
+    notes: string;
+    status: 'Draft' | 'Pending';
+    items: {
+        bookId: number;
+        orderedQuantity: number;
+        unitPrice: number;
+    }[];
+}
+
 export interface StockAlertDto {
     id: number;
     bookId: number;

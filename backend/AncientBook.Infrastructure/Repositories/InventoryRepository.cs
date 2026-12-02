@@ -85,7 +85,7 @@ namespace AncientBook.Infrastructure.Repositories
                     }
                 }
 
-                // UC34: Tự động tạo / cập nhật cảnh báo tồn kho theo ngưỡng LOW_STOCK_THRESHOLD
+                // UC34: Tự động tạo / cập nhật cảnh báo tồn kho theo ngưỡng tồn tối thiểu
                 var setting = await _context.SystemSettings.AsNoTracking()
                     .FirstOrDefaultAsync(s => s.SettingKey == "LOW_STOCK_THRESHOLD");
                 int defaultThreshold = setting != null && int.TryParse(setting.SettingValue, out var val) && val > 0 ? val : 5;

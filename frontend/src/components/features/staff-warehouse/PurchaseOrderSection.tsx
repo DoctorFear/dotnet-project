@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, RefreshCw, Plus, Eye, CheckCircle2, XCircle, X } from 'lucide-react';
+import { Search, RefreshCw, Plus, Eye, CheckCircle2, XCircle, X, Edit3, Send } from 'lucide-react';
 import type {
     PurchaseOrderDto,
     SupplierDto,
@@ -17,11 +17,15 @@ interface PurchaseOrderSectionProps {
     setPoStatusFilter: (v: string) => void;
     filterPurchaseOrders: () => Promise<void>;
     openCreatePoModal: (prefillBookId?: number) => void;
+    openEditDraftPoModal: (po: PurchaseOrderDto) => void;
+    handleSubmitDraftPo: (po: PurchaseOrderDto) => Promise<void>;
     openInspectPoModal: (po: PurchaseOrderDto) => void;
     setCancellingPo: (po: PurchaseOrderDto | null) => void;
     setCancelReasonText: (v: string) => void;
     isCreatePoModalOpen: boolean;
     setIsCreatePoModalOpen: (v: boolean) => void;
+    editingPoId: number | null;
+    editingPoCode: string;
     poFormSupplierId: number;
     setPoFormSupplierId: (v: number) => void;
     poFormNotes: string;
@@ -99,11 +103,15 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
     purchaseOrders,
     suppliers,
     books,
+    openEditDraftPoModal,
+    handleSubmitDraftPo,
     openInspectPoModal,
     setCancellingPo,
     setCancelReasonText,
     isCreatePoModalOpen,
     setIsCreatePoModalOpen,
+    editingPoId,
+    editingPoCode,
     poFormSupplierId,
     setPoFormSupplierId,
     poFormNotes,
@@ -199,6 +207,24 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                                         >
                                             <Eye size={13} /> Chi tiết & Kiểm nhận
                                         </button>
+                                        {po.status === 'Draft' && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    className={styles.btnTable}
+                                                    onClick={() => openEditDraftPoModal(po)}
+                                                >
+                                                    <Edit3 size={13} /> Sửa nháp
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`${styles.btnTable} ${styles.success}`}
+                                                    onClick={() => void handleSubmitDraftPo(po)}
+                                                >
+                                                    <Send size={13} /> Gửi duyệt
+                                                </button>
+                                            </>
+                                        )}
                                         {po.status === 'Pending' && (
                                             <button
                                                 type="button"
@@ -234,8 +260,16 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                     <div className={styles.modal}>
                         <div className={styles.modalHeader}>
                             <div>
-                                <h3>Lập Phiếu nhập kho từ Nhà cung cấp</h3>
-                                <p>Hệ thống tự động sinh mã phiếu theo định dạng chuẩn PO-YYYY-XXX</p>
+                                <h3>
+                                    {editingPoId
+                                        ? `Chỉnh sửa Bản nháp Phiếu nhập kho ${editingPoCode}`
+                                        : 'Lập Phiếu nhập kho từ Nhà cung cấp'}
+                                </h3>
+                                <p>
+                                    {editingPoId
+                                        ? 'Cập nhật danh sách sách, số lượng, đơn giá hoặc gửi duyệt sang trạng thái Chờ duyệt (Pending)'
+                                        : 'Hệ thống tự động sinh mã phiếu theo định dạng chuẩn PO-YYYY-XXX'}
+                                </p>
                             </div>
                             <button
                                 type="button"

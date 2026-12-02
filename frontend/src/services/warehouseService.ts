@@ -1,43 +1,14 @@
+import { requestApi } from './apiClient';
 import type {
     SupplierDto,
     CreateSupplierPayload,
     PurchaseOrderDto,
     CreatePurchaseOrderPayload,
+    UpdatePurchaseOrderPayload,
     StockAlertDto,
     StockMovementDto,
     SimpleBookOption,
 } from '../types/warehouse';
-
-async function handleResponse<T>(res: Response): Promise<T> {
-    const text = await res.text();
-    let data: unknown = null;
-    try {
-        data = text ? JSON.parse(text) : null;
-    } catch {
-        data = text;
-    }
-
-    if (!res.ok) {
-        const message =
-            typeof data === 'object' && data !== null && 'message' in data
-                ? String((data as { message: unknown }).message)
-                : typeof data === 'string' && data.length > 0
-                  ? data
-                  : `HTTP Error ${res.status}`;
-        throw new Error(message);
-    }
-
-    return data as T;
-}
-
-function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-    const token = localStorage.getItem('accessToken');
-    const headers = new Headers(init.headers);
-    if (token && !headers.has('Authorization')) {
-        headers.set('Authorization', `Bearer ${token}`);
-    }
-    return fetch(input, { ...init, headers });
-}
 
 export const warehouseService = {
     // 1. SUPPLIERS
@@ -45,29 +16,27 @@ export const warehouseService = {
         const params = new URLSearchParams();
         if (searchKeyword) params.set('searchKeyword', searchKeyword);
         if (status) params.set('status', status);
-        return authFetch(`/api/Suppliers?${params.toString()}`).then((r) => handleResponse<SupplierDto[]>(r));
+        const query = params.toString();
+        return requestApi<SupplierDto[]>(`/Suppliers${query ? `?${query}` : ''}`);
     },
 
     createSupplier: (payload: CreateSupplierPayload) =>
-        authFetch('/api/Suppliers', {
+        requestApi<SupplierDto>('/Suppliers', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
-        }).then((r) => handleResponse<SupplierDto>(r)),
+        }),
 
     updateSupplier: (id: number, payload: CreateSupplierPayload) =>
-        authFetch(`/api/Suppliers/${id}`, {
+        requestApi<{ message: string }>(`/Suppliers/${id}`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
-        }).then((r) => handleResponse<{ message: string }>(r)),
+        }),
 
     updateSupplierStatus: (id: number, status: string) =>
-        authFetch(`/api/Suppliers/${id}/status`, {
+        requestApi<{ message: string }>(`/Suppliers/${id}/status`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ status }),
-        }).then((r) => handleResponse<{ message: string }>(r)),
+        }),
 
     // 2. PURCHASE ORDERS
     getPurchaseOrders: (status = '', supplierId?: number, searchKeyword = '') => {
@@ -75,103 +44,94 @@ export const warehouseService = {
         if (status) params.set('status', status);
         if (supplierId) params.set('supplierId', String(supplierId));
         if (searchKeyword) params.set('searchKeyword', searchKeyword);
-        return authFetch(`/api/PurchaseOrders?${params.toString()}`).then((r) =>
-            handleResponse<PurchaseOrderDto[]>(r)
-        );
+        const query = params.toString();
+        return requestApi<PurchaseOrderDto[]>(`/PurchaseOrders${query ? `?${query}` : ''}`);
     },
 
     createPurchaseOrder: (payload: CreatePurchaseOrderPayload) =>
-        authFetch('/api/PurchaseOrders', {
+        requestApi<PurchaseOrderDto>('/PurchaseOrders', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
-        }).then((r) => handleResponse<PurchaseOrderDto>(r)),
+        }),
+
+    updatePurchaseOrder: (id: number, payload: UpdatePurchaseOrderPayload) =>
+        requestApi<{ message: string }>(`/PurchaseOrders/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+        }),
 
     approvePurchaseOrder: (
         id: number,
         payload?: { notes?: string; receivedItems?: { bookId: number; receivedQuantity: number }[] }
     ) =>
-        authFetch(`/api/PurchaseOrders/${id}/approve`, {
+        requestApi<{ message: string; data: PurchaseOrderDto }>(`/PurchaseOrders/${id}/approve`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload ?? { receivedItems: [] }),
-        }).then((r) => handleResponse<{ message: string; data: PurchaseOrderDto }>(r)),
+        }),
 
     cancelPurchaseOrder: (id: number, cancelReason: string) =>
-        authFetch(`/api/PurchaseOrders/${id}/cancel`, {
+        requestApi<{ message: string }>(`/PurchaseOrders/${id}/cancel`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ cancelReason }),
-        }).then((r) => handleResponse<{ message: string }>(r)),
+        }),
 
     // 3. INVENTORY ALERTS & MOVEMENTS
-    getActiveAlerts: () =>
-        authFetch('/api/Inventory/alerts/active').then((r) => handleResponse<StockAlertDto[]>(r)),
+    getActiveAlerts: () => requestApi<StockAlertDto[]>('/Inventory/alerts/active'),
 
-    scanStockAlerts: () =>
-        authFetch('/api/Inventory/alerts/scan', { method: 'POST' }).then((r) =>
-            handleResponse<StockAlertDto[]>(r)
-        ),
+    scanStockAlerts: () => requestApi<StockAlertDto[]>('/Inventory/alerts/scan', { method: 'POST' }),
 
     resolveAlert: (id: number) =>
-        authFetch(`/api/Inventory/alerts/${id}/resolve`, { method: 'PUT' }).then((r) =>
-            handleResponse<{ message: string }>(r)
-        ),
+        requestApi<{ message: string }>(`/Inventory/alerts/${id}/resolve`, { method: 'PUT' }),
 
     updateThreshold: (bookId: number, newThreshold: number) =>
-        authFetch('/api/Inventory/threshold', {
+        requestApi<{ message: string }>('/Inventory/threshold', {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ bookId, newThreshold }),
-        }).then((r) => handleResponse<{ message: string }>(r)),
+        }),
 
     getStockMovements: (bookId?: number, movementType = '') => {
         const params = new URLSearchParams();
         if (bookId) params.set('bookId', String(bookId));
         if (movementType) params.set('movementType', movementType);
-        return authFetch(`/api/Inventory/movements?${params.toString()}`).then((r) =>
-            handleResponse<StockMovementDto[]>(r)
-        );
+        const query = params.toString();
+        return requestApi<StockMovementDto[]>(`/Inventory/movements${query ? `?${query}` : ''}`);
     },
 
     getBooksForSelect: async (): Promise<SimpleBookOption[]> => {
         try {
-            const stockRes = await authFetch('/api/Inventory/stocks');
-            if (stockRes.ok) {
-                const stocks = await stockRes.json();
-                if (Array.isArray(stocks) && stocks.length > 0) {
-                    return stocks.map((s: Record<string, unknown>) => ({
-                        id: Number(s.bookId ?? s.BookId ?? 0),
-                        title: String(s.bookTitle ?? s.BookTitle ?? ''),
-                        isbn: String(s.isbn ?? s.Isbn ?? ''),
-                        physicalPrice: Number(s.physicalPrice ?? s.PhysicalPrice ?? 85000),
-                        stockCount: Number(s.quantityOnHand ?? s.QuantityOnHand ?? 0),
-                        reorderLevel: Number(s.reorderLevel ?? s.ReorderLevel ?? 5),
-                    }));
-                }
+            const stocks = await requestApi<Record<string, unknown>[]>('/Inventory/stocks');
+            if (Array.isArray(stocks) && stocks.length > 0) {
+                return stocks.map((s) => ({
+                    id: Number(s.bookId ?? s.BookId ?? 0),
+                    title: String(s.bookTitle ?? s.BookTitle ?? ''),
+                    isbn: String(s.isbn ?? s.Isbn ?? ''),
+                    physicalPrice: Number(s.physicalPrice ?? s.PhysicalPrice ?? 85000),
+                    stockCount: Number(s.quantityOnHand ?? s.QuantityOnHand ?? 0),
+                    reorderLevel: Number(s.reorderLevel ?? s.ReorderLevel ?? 5),
+                }));
             }
         } catch {
             // fallback below
         }
 
         try {
-            const [res, alertsRes] = await Promise.all([
-                authFetch('/api/Book?PageIndex=1&PageSize=100'),
-                authFetch('/api/Inventory/alerts/active'),
+            const [json, alertsJson] = await Promise.all([
+                requestApi<Record<string, unknown>>('/Book?PageIndex=1&PageSize=100'),
+                requestApi<Record<string, unknown>[]>('/Inventory/alerts/active').catch(() => []),
             ]);
-            const json = await res.json();
-            const alertsJson = alertsRes.ok ? await alertsRes.json() : [];
             const thresholdMap = new Map<number, number>();
             if (Array.isArray(alertsJson)) {
-                alertsJson.forEach((a: Record<string, unknown>) => {
+                alertsJson.forEach((a) => {
                     const bid = Number(a.bookId ?? a.BookId ?? 0);
                     const minT = Number(a.minThreshold ?? a.MinThreshold ?? 5);
                     if (bid > 0) thresholdMap.set(bid, minT);
                 });
             }
 
-            const items = json?.data?.items ?? json?.items ?? (Array.isArray(json) ? json : []);
-            return items.map((b: Record<string, unknown>) => {
+            const dataObj = json?.data as Record<string, unknown> | undefined;
+            const rawItems = dataObj?.items ?? json?.items ?? (Array.isArray(json) ? json : []);
+            const items = Array.isArray(rawItems) ? (rawItems as Record<string, unknown>[]) : [];
+            return items.map((b) => {
                 const id = Number(b.id ?? b.Id ?? 0);
                 return {
                     id,

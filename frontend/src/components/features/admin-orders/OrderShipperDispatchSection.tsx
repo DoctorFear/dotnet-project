@@ -85,11 +85,8 @@ export const OrderShipperDispatchToolbar: React.FC<
                 value={dispatchStatusFilter}
                 onChange={(e) => setDispatchStatusFilter(e.target.value)}
             >
-                <option value="">Tất cả trạng thái có thể điều phối</option>
-                <option value="Pending">Chờ xác nhận</option>
-                <option value="Confirmed">Đã xác nhận</option>
-                <option value="Prepared">Đã đóng gói xong</option>
-                <option value="Shipping">Đang giao hàng</option>
+                <option value="">Tất cả trạng thái cần điều phối</option>
+                <option value="Prepared">Đã đóng gói xong - Chờ phân công giao</option>
                 <option value="ReturnApproved">Đã duyệt hoàn trả - Chờ thu hồi</option>
             </select>
             <button type="button" className={styles.btnSecondary} onClick={() => void loadDispatchData()}>

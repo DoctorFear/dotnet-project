@@ -46,8 +46,10 @@ export const useWarehouseManagement = () => {
         status: 'Active',
     });
 
-    // Modal states: Create Purchase Order
+    // Modal states: Create / Edit Purchase Order
     const [isCreatePoModalOpen, setIsCreatePoModalOpen] = useState(false);
+    const [editingPoId, setEditingPoId] = useState<number | null>(null);
+    const [editingPoCode, setEditingPoCode] = useState<string>('');
     const [poFormSupplierId, setPoFormSupplierId] = useState<number>(0);
     const [poFormNotes, setPoFormNotes] = useState('');
     const [poFormItems, setPoFormItems] = useState<
@@ -180,6 +182,8 @@ export const useWarehouseManagement = () => {
 
     const openCreatePoModal = (prefillBookId?: number) => {
         const defaultBook = prefillBookId ? books.find((b) => b.id === prefillBookId) : books[0];
+        setEditingPoId(null);
+        setEditingPoCode('');
         setPoFormNotes('');
         setPoFormItems([
             {
@@ -192,23 +196,77 @@ export const useWarehouseManagement = () => {
         setIsCreatePoModalOpen(true);
     };
 
+    const openEditDraftPoModal = (po: PurchaseOrderDto) => {
+        setEditingPoId(po.id);
+        setEditingPoCode(po.code);
+        setPoFormSupplierId(po.supplierId);
+        setPoFormNotes(po.notes || '');
+        setPoFormItems(
+            po.items.map((i) => ({
+                bookId: i.bookId,
+                orderedQuantity: i.orderedQuantity,
+                unitPrice: i.unitPrice,
+            }))
+        );
+        setActiveTab('purchase-orders');
+        setIsCreatePoModalOpen(true);
+    };
+
     const handleCreatePurchaseOrder = async (isDraft: boolean) => {
         try {
-            const created = await warehouseService.createPurchaseOrder({
-                supplierId: Number(poFormSupplierId),
-                notes: poFormNotes,
-                isDraft,
-                items: poFormItems.map((i) => ({
-                    bookId: Number(i.bookId),
-                    orderedQuantity: Number(i.orderedQuantity),
-                    unitPrice: Number(i.unitPrice),
-                })),
-            });
-            notify(`Đã lập phiếu nhập kho ${created.code} (${created.status}) thành công!`);
+            const mappedItems = poFormItems.map((i) => ({
+                bookId: Number(i.bookId),
+                orderedQuantity: Number(i.orderedQuantity),
+                unitPrice: Number(i.unitPrice),
+            }));
+
+            if (editingPoId) {
+                await warehouseService.updatePurchaseOrder(editingPoId, {
+                    supplierId: Number(poFormSupplierId),
+                    notes: poFormNotes,
+                    status: isDraft ? 'Draft' : 'Pending',
+                    items: mappedItems,
+                });
+                notify(
+                    isDraft
+                        ? `Đã cập nhật bản nháp phiếu nhập kho ${editingPoCode} thành công!`
+                        : `Đã gửi duyệt phiếu nhập kho ${editingPoCode} (Pending) thành công!`
+                );
+            } else {
+                const created = await warehouseService.createPurchaseOrder({
+                    supplierId: Number(poFormSupplierId),
+                    notes: poFormNotes,
+                    isDraft,
+                    items: mappedItems,
+                });
+                notify(`Đã lập phiếu nhập kho ${created.code} (${created.status}) thành công!`);
+            }
+
+            setEditingPoId(null);
+            setEditingPoCode('');
             setIsCreatePoModalOpen(false);
             await filterPurchaseOrders();
         } catch (err) {
-            notify(err instanceof Error ? err.message : 'Lỗi lập phiếu nhập kho', 'error');
+            notify(err instanceof Error ? err.message : 'Lỗi lưu phiếu nhập kho', 'error');
+        }
+    };
+
+    const handleSubmitDraftPo = async (po: PurchaseOrderDto) => {
+        try {
+            await warehouseService.updatePurchaseOrder(po.id, {
+                supplierId: po.supplierId,
+                notes: po.notes || '',
+                status: 'Pending',
+                items: po.items.map((i) => ({
+                    bookId: i.bookId,
+                    orderedQuantity: i.orderedQuantity,
+                    unitPrice: i.unitPrice,
+                })),
+            });
+            notify(`Đã gửi duyệt phiếu nhập kho ${po.code} sang trạng thái Chờ duyệt (Pending)!`);
+            await filterPurchaseOrders();
+        } catch (err) {
+            notify(err instanceof Error ? err.message : 'Lỗi gửi duyệt phiếu nháp', 'error');
         }
     };
 
@@ -332,6 +390,8 @@ export const useWarehouseManagement = () => {
         setSupplierForm,
         isCreatePoModalOpen,
         setIsCreatePoModalOpen,
+        editingPoId,
+        editingPoCode,
         poFormSupplierId,
         setPoFormSupplierId,
         poFormNotes,
@@ -361,7 +421,9 @@ export const useWarehouseManagement = () => {
         handleToggleSupplierStatus,
         filterPurchaseOrders,
         openCreatePoModal,
+        openEditDraftPoModal,
         handleCreatePurchaseOrder,
+        handleSubmitDraftPo,
         openInspectPoModal,
         handleApprovePurchaseOrder,
         handleConfirmCancelPo,
