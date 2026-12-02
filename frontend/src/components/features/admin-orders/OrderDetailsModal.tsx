@@ -162,7 +162,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                         <span className={styles.pointsBadge}>
                                             {order.rewardPoints ?? 0} điểm{' '}
                                             {order.pointStatus === 'Pending' &&
-                                                '(Chờ duyệt - Tự động cộng sau 5 ngày)'}
+                                                (order.pointAvailableAt
+                                                    ? `(Chờ duyệt - Tự động cộng lúc ${new Date(order.pointAvailableAt).toLocaleString('vi-VN')})`
+                                                    : '(Chờ duyệt - Tự động cộng sau thời hạn đổi trả)')}
                                             {order.pointStatus === 'Available' &&
                                                 '(Đã cộng vào ví khách)'}
                                             {order.pointStatus === 'Cancelled' &&

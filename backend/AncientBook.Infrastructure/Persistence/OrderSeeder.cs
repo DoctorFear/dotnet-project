@@ -53,9 +53,11 @@ public static class OrderSeeder
             var reviews = await db.BookReviews.Where(r => r.OrderId.HasValue && ids.Contains(r.OrderId.Value)).ToListAsync();
             var points = await db.FPoints.Where(p => p.OrderId.HasValue && ids.Contains(p.OrderId.Value)).ToListAsync();
             var refunds = await db.Refunds.Where(r => ids.Contains(r.OrderId)).ToListAsync();
-            if (reviews.Any(r => r.CreatedBy != "OrderSeeder") || points.Any(p => p.CreatedBy != "OrderSeeder" || p.PointUsed != 0) || refunds.Any(r => r.CreatedBy != "OrderSeeder"))
+            if (reviews.Any(r => r.CreatedBy != "OrderSeeder") || points.Any(p => p.CreatedBy != "OrderSeeder") || refunds.Any(r => r.CreatedBy != "OrderSeeder"))
                 throw new InvalidOperationException("Đơn seed cũ đã có giao dịch thực tế, cần kiểm tra trước khi thay bộ dữ liệu.");
             // Chỉ thay bộ đơn do OrderSeeder tạo cho member_an, giữ nguyên các đơn khác.
+            var staleEarned = points.Where(p => p.Status == PointStatus.Available && p.PointUsed < 0).Sum(p => -p.PointUsed);
+            if (staleEarned > 0) user.FPoints = Math.Max(0, user.FPoints - staleEarned);
             db.BookReviews.RemoveRange(reviews);
             db.FPoints.RemoveRange(points);
             db.Refunds.RemoveRange(refunds);
@@ -67,6 +69,11 @@ public static class OrderSeeder
         var now = TimeZoneHelper.GetVietnamTime();
         var returnSetting = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.SettingKey == "MAX_RETURN_DAYS");
         var returnDays = int.TryParse(returnSetting?.SettingValue, out var days) && days > 0 ? days : 3;
+        var activeTiers = await db.MembershipTiers.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.DisplayOrder).ToListAsync();
+        var currentTier = activeTiers.FirstOrDefault(t => t.Id == user.MembershipTierId) ?? activeTiers.FirstOrDefault();
+        var tierSuffix = currentTier?.TierName switch { "Đồng" => "BRONZE", "Bạc" => "SILVER", "Vàng" => "GOLD", _ => null };
+        var rateSetting = tierSuffix == null ? null : await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.SettingKey == $"POINT_RATE_{tierSuffix}");
+        var pointRate = rateSetting != null && int.TryParse(rateSetting.SettingValue, out var parsedRate) && parsedRate >= 0 ? parsedRate : (currentTier?.PointRate ?? 5);
         // Tạo đơn từ cũ đến mới để mã tự tăng đồng bộ với ngày đặt.
         var ordered = scenarios.OrderByDescending(s => s.Old).ThenBy(s => s.Code * 17 % 31).ThenBy(s => s.Code).ToArray();
         for (var index = 0; index < ordered.Length; index++)
@@ -161,9 +168,28 @@ public static class OrderSeeder
                     Status = scenario == 12 ? ReviewStatus.Hidden : ReviewStatus.Approved,
                     IsVerifiedPurchase = true, VerifiedPurchaseType = online ? PurchaseType.Rental : PurchaseType.Physical,
                     IsPointsAwarded = false, CreatedBy = "OrderSeeder", CreatedAt = completed.AddHours(1) });
-            // Giữ các đơn trình bày ngoài tiến trình cộng điểm tự động đang có của nhóm.
-            db.FPoints.Add(new FPoints { UserId = user.Id, OrderId = order.Id, PointUsed = 0,
-                SourceKey = $"Order:{order.Id}:Earn", Description = "Điểm tích lũy đơn hàng", CreatedBy = "OrderSeeder" });
+            // Chỉ tạo bản ghi tích điểm cho đơn đã hoàn thành hoặc hoàn trả; đơn chưa hoàn thành để hệ thống tự cộng sau.
+            if (state == OrderStatus.Completed && order.IsPaid
+                || state is OrderStatus.ReturnRequested or OrderStatus.ReturnApproved or OrderStatus.Returned)
+            {
+                var earnedPoints = checked((int)decimal.Floor(order.FinalAmount * pointRate / 100m / 100m));
+                if (earnedPoints > 0)
+                {
+                    var isReturnFlow = state is OrderStatus.ReturnRequested or OrderStatus.ReturnApproved or OrderStatus.Returned;
+                    var hasPhysical = !online;
+                    var availableAt = hasPhysical ? completed.AddDays(returnDays) : completed;
+                    var isPending = !isReturnFlow && hasPhysical && availableAt > now;
+                    if (!isReturnFlow && hasPhysical && !isPending) order.ReceiptConfirmedAt = availableAt;
+                    if (!isReturnFlow && !isPending) user.FPoints = checked(user.FPoints + earnedPoints);
+                    db.FPoints.Add(new FPoints
+                    {
+                        UserId = user.Id, OrderId = order.Id, PointUsed = -earnedPoints,
+                        SourceKey = $"Order:{order.Id}:Earn", Description = $"Tích điểm đơn #{order.Id}",
+                        Status = isReturnFlow ? PointStatus.Cancelled : isPending ? PointStatus.Pending : PointStatus.Available,
+                        AvailableAt = availableAt, CreatedBy = "OrderSeeder", CreatedAt = completed
+                    });
+                }
+            }
             await db.SaveChangesAsync();
         }
         await tx.CommitAsync();
