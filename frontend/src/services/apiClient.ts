@@ -104,6 +104,10 @@ const sendRequest = async (path: string, options: RequestInit = {}): Promise<Res
         throw new Error('Phiên làm việc đã hết hạn hoặc bạn chưa đăng nhập.');
     }
 
+    if (response.status === 403) {
+        throw new Error(body.message || 'Bạn không có quyền truy cập tài nguyên này.');
+    }
+
     // Ưu tiên đọc message từ ApiResponse.Fail(message) của Backend
     if (body.message) {
         throw new Error(body.message);

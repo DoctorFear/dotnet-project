@@ -23,7 +23,7 @@ import { LogoutConfirmModal } from '../../common/LogoutConfirmModal';
 type AdminPageKey = 'books' | 'settings' | 'reports' | 'orders' | 'packing' | 'refunds' | 'users' | 'audit-logs' | 'warehouse' | 'shippers' | 'chat';
 
 interface AdminLayoutProps {
-    activePage: AdminPageKey;
+    activePage?: AdminPageKey;
     title: string;
     subtitle: string;
     badge: string;
