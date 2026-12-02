@@ -23,7 +23,7 @@ export const OrderHistoryPage = () => {
                     </div>
                     <section className={styles.filters} aria-label="Tìm kiếm và lọc đơn hàng">
                         <form key={history.bookTitle} className={styles.searchForm} onSubmit={event => { event.preventDefault(); history.setSearch(String(new FormData(event.currentTarget).get('bookTitle') ?? '')); }}>
-                            <Search size={18} aria-hidden="true" /><input name="bookTitle" aria-label="Tên sách" placeholder="Tìm theo tên sách trong đơn hàng..." defaultValue={history.bookTitle} maxLength={200} /><button type="submit">Tìm kiếm</button>
+                            <Search size={18} aria-hidden="true" /><input name="bookTitle" aria-label="Mã đơn hàng hoặc tên sách" placeholder="Tìm theo mã đơn hàng (VD: #31) hoặc tên sách..." defaultValue={history.bookTitle} maxLength={200} /><button type="submit">Tìm kiếm</button>
                         </form>
                         <div className={styles.filterGrid}>
                             <label>Thời gian đặt đơn<select value={history.period} onChange={event => history.setPeriod(event.target.value)}>{orderPeriods.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>

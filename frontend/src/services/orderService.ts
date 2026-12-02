@@ -1,4 +1,4 @@
-import { requestApi } from './apiClient';
+import { requestApi, requestBlob } from './apiClient';
 import type { Order, OrderHistoryFilters, PagedResult } from '../types/order';
 
 export const getMyOrders = async (pageNumber = 1, pageSize = 50, filters: OrderHistoryFilters = {}): Promise<PagedResult<Order>> => {
@@ -9,6 +9,17 @@ export const getMyOrders = async (pageNumber = 1, pageSize = 50, filters: OrderH
 
 export const getOrderDetail = async (orderId: number | string): Promise<Order> => {
     return requestApi<Order>(`/order/${orderId}`);
+};
+
+// Tải file hóa đơn PDF của đơn hàng từ máy chủ
+export const getOrderInvoicePdf = async (orderId: number | string): Promise<Blob> => {
+    const pdf = await requestBlob(`/order/${orderId}/invoice-pdf`, {
+        headers: { Accept: 'application/pdf' },
+    });
+    if (pdf.type !== 'application/pdf' || pdf.size === 0) {
+        throw new Error('Hệ thống chưa trả về file hóa đơn PDF hợp lệ.');
+    }
+    return pdf;
 };
 
 export const cancelOrder = async (orderId: number): Promise<{ message: string }> => {

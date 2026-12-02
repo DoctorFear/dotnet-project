@@ -60,8 +60,11 @@ export const orderPeriods = [
     { value: 'last_month', label: 'Tháng trước' }, { value: 'custom', label: 'Chọn khoảng ngày' },
 ];
 export const orderTypes = [
-    { value: 'all', label: 'Tất cả loại đơn' }, { value: 'physical', label: 'Chỉ sách vật lý' },
-    { value: 'online', label: 'Chỉ sách online' }, { value: 'mixed', label: 'Đơn hỗn hợp' },
+    { value: 'all', label: 'Tất cả loại đơn' },
+    { value: 'physical', label: 'Chỉ sách vật lý' },
+    { value: 'ebook', label: 'Chỉ mua E-Book' },
+    { value: 'rental', label: 'Chỉ thuê E-Book' },
+    { value: 'mixed', label: 'Đơn hỗn hợp' },
 ] as const;
 export const orderSorts = [
     { value: 'newest', label: 'Mới nhất trước' }, { value: 'oldest', label: 'Cũ nhất trước' },

@@ -4,13 +4,15 @@ import TopBar from '../components/layout/TopBar';
 import Header from '../components/layout/Header';
 import Navbar from '../components/layout/Navbar';
 import Breadcrumb from '../components/common/Breadcrumb';
-import { getOrderDetail } from '../services/orderService';
+import AccessBlockedCard from '../components/common/AccessBlockedCard';
+import { getOrderDetail, getOrderInvoicePdf } from '../services/orderService';
 import { presentOrder } from '../services/orderHistoryService';
 import OrderHistoryActions, { OrderHistoryNotes } from '../components/features/order-history/OrderHistoryActions';
 import { OrderHistoryItem, OrderPoints, OrderProgress } from '../components/features/order-history/OrderHistoryCard';
 import { orderStatusLabels, purchaseType } from '../utils/orderHistory';
+import { showAlertModal } from '../components/common/AlertModal';
 import { type Order, OrderStatus } from '../types/order';
-import { MoveLeft, Calendar, MapPin, WalletCards, Printer } from 'lucide-react';
+import { MoveLeft, Calendar, MapPin, WalletCards, Download, Lock } from 'lucide-react';
 import styles from './OrderDetailPage.module.css';
 
 export const OrderDetailPage: React.FC = () => {
@@ -20,6 +22,7 @@ export const OrderDetailPage: React.FC = () => {
     const returnPath = typeof location.state?.returnPath === 'string' && location.state.returnPath.startsWith('/order-history?') ? location.state.returnPath : '/order-history';
     const [order, setOrder] = useState<Order | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isExportingInvoice, setIsExportingInvoice] = useState(false);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         let active = true;
@@ -40,8 +43,56 @@ export const OrderDetailPage: React.FC = () => {
     const badge = order?.status === OrderStatus.Failed ? styles.badgeDanger : order?.status === OrderStatus.Returned ? styles.badgeReturned : order?.status === OrderStatus.Completed ? styles.badgeSuccess : order && [OrderStatus.Pending, OrderStatus.ReturnRequested].includes(order.status) ? styles.badgeWarning : styles.badgePrimary;
 
     if (isLoading) return <div className={styles.centerBox}>Đang tải chi tiết đơn hàng #{id}...</div>;
-    if (error || !order) return <div className={styles.centerBox}><p>{error || 'Không tìm thấy đơn hàng.'}</p><button className={styles.btnBack} onClick={() => navigate(returnPath)}>Quay lại danh sách đơn hàng</button></div>;
+    if (error || !order) {
+        const isForbidden = Boolean(error && error.toLowerCase().includes('không có quyền'));
+        return (
+            <div className={styles.page}>
+                <TopBar />
+                <Header />
+                <Navbar />
+                <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 20px' }}>
+                    <AccessBlockedCard
+                        icon={<Lock size={24} />}
+                        badgeText={isForbidden ? 'Không có quyền truy cập (403)' : 'Thông báo đơn hàng'}
+                        title={isForbidden ? 'Không thể xem chi tiết đơn hàng' : 'Không thể tải thông tin đơn hàng'}
+                        message={error || 'Không tìm thấy đơn hàng yêu cầu.'}
+                        primaryAction={{
+                            label: 'Quay lại danh sách đơn hàng',
+                            onClick: () => navigate(returnPath),
+                        }}
+                        secondaryAction={{
+                            label: 'Về Trang chủ',
+                            onClick: () => navigate('/'),
+                        }}
+                    />
+                </main>
+            </div>
+        );
+    }
     const payment = order.paymentMethod === 'COD' ? 'Thanh toán tiền mặt COD' : order.paymentMethod ?? 'Chưa cập nhật phương thức thanh toán';
+
+    // Tải xuống tệp hóa đơn PDF chuẩn do hệ thống tạo thay cho in màn hình UI
+    const handleExportInvoicePdf = async () => {
+        if (isExportingInvoice) return;
+        setIsExportingInvoice(true);
+        try {
+            const pdfBlob = await getOrderInvoicePdf(order.id);
+            const url = URL.createObjectURL(pdfBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `HoaDon_AncientBook_${order.id}.pdf`;
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 0);
+        } catch (cause) {
+            showAlertModal(
+                cause instanceof Error ? cause.message : 'Không thể tải hóa đơn PDF vào lúc này.',
+                'Lỗi xuất hóa đơn'
+            );
+        } finally {
+            setIsExportingInvoice(false);
+        }
+    };
+
     return <div className={styles.page}>
         <TopBar /><Header /><Navbar />
         <main className={styles.container}>
@@ -59,7 +110,8 @@ export const OrderDetailPage: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <button
                         type="button"
-                        onClick={() => window.print()}
+                        disabled={isExportingInvoice}
+                        onClick={() => void handleExportInvoicePdf()}
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -71,12 +123,13 @@ export const OrderDetailPage: React.FC = () => {
                             color: '#334155',
                             fontSize: '13px',
                             fontWeight: 600,
-                            cursor: 'pointer'
+                            cursor: isExportingInvoice ? 'wait' : 'pointer',
+                            opacity: isExportingInvoice ? 0.7 : 1,
                         }}
-                        title="In hoặc lưu hóa đơn điện tử dưới dạng PDF"
+                        title="Tải hóa đơn bán hàng định dạng PDF"
                     >
-                        <Printer size={15} />
-                        <span>In hóa đơn</span>
+                        <Download size={15} />
+                        <span>{isExportingInvoice ? 'Đang xuất PDF...' : 'Xuất hóa đơn'}</span>
                     </button>
                     <span className={`${styles.badge} ${badge}`}>{orderStatusLabels[order.status]}</span>
                 </div>

@@ -16,10 +16,12 @@ namespace AncientBook.API.Controllers
     public class OrderController : ControllerBase
     {
         private readonly IOrderService _orderService;
+        private readonly IOrderInvoicePdfExporter _invoicePdfExporter;
 
-        public OrderController(IOrderService orderService)
+        public OrderController(IOrderService orderService, IOrderInvoicePdfExporter invoicePdfExporter)
         {
             _orderService = orderService;
+            _invoicePdfExporter = invoicePdfExporter;
         }
 
         [HttpPost("{id}/cancel")]
@@ -230,7 +232,7 @@ namespace AncientBook.API.Controllers
                 bool isAdmin = userRoleClaim == "Admin" || userRoleClaim == "Staff";
                 if (!isAdmin && order.User?.Id != currentUserId)
                 {
-                    return Forbid();
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền truy cập xem đơn hàng này." });
                 }
 
                 return Ok(order);
@@ -238,6 +240,43 @@ namespace AncientBook.API.Controllers
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = "Đã xảy ra lỗi hệ thống.", details = ex.Message });
+            }
+        }
+
+        // Kết xuất hóa đơn bán hàng PDF cho đơn hàng theo quyền sở hữu
+        [HttpGet("{id}/invoice-pdf")]
+        [Authorize(Roles = "Member,Staff")]
+        public async Task<IActionResult> ExportInvoicePdf(int id)
+        {
+            try
+            {
+                var currentUserIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                    ?? User.FindFirst("sub")?.Value;
+                var userRoleClaim = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+
+                if (string.IsNullOrEmpty(currentUserIdClaim) || !int.TryParse(currentUserIdClaim, out int currentUserId))
+                {
+                    return Unauthorized(new { message = "Không thể xác thực thông tin người dùng." });
+                }
+
+                var order = await _orderService.GetOrderByIdAsync(id);
+                if (order == null)
+                {
+                    return NotFound(new { message = $"Không tìm thấy đơn hàng #{id}." });
+                }
+
+                bool isStaffOrAdmin = userRoleClaim == "Admin" || userRoleClaim == "Staff";
+                if (!isStaffOrAdmin && order.User?.Id != currentUserId)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền truy cập xem đơn hàng này." });
+                }
+
+                var pdfBytes = _invoicePdfExporter.Export(order);
+                return File(pdfBytes, "application/pdf", $"HoaDon_AncientBook_{order.Id}.pdf");
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Không thể tạo tệp hóa đơn PDF.", details = ex.Message });
             }
         }
     }

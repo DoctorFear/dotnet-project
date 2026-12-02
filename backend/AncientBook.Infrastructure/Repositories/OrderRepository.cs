@@ -229,13 +229,21 @@ namespace AncientBook.Infrastructure.Persistence.Repositories
             {
                 dbQuery = dbQuery.Where(o => o.OrderItems.Any() && o.OrderItems.All(i => i.PurchaseType == PurchaseType.Physical));
             }
+            else if (query.OrderType == "ebook")
+            {
+                dbQuery = dbQuery.Where(o => o.OrderItems.Any() && o.OrderItems.All(i => i.PurchaseType == PurchaseType.EBook));
+            }
+            else if (query.OrderType == "rental")
+            {
+                dbQuery = dbQuery.Where(o => o.OrderItems.Any() && o.OrderItems.All(i => i.PurchaseType == PurchaseType.Rental));
+            }
             else if (query.OrderType == "online")
             {
                 dbQuery = dbQuery.Where(o => o.OrderItems.Any() && o.OrderItems.All(i => i.PurchaseType != PurchaseType.Physical));
             }
             else if (query.OrderType == "mixed")
             {
-                dbQuery = dbQuery.Where(o => o.OrderItems.Any(i => i.PurchaseType == PurchaseType.Physical) && o.OrderItems.Any(i => i.PurchaseType != PurchaseType.Physical));
+                dbQuery = dbQuery.Where(o => o.OrderItems.Select(i => i.PurchaseType).Distinct().Count() > 1);
             }
 
             if (query.StatusGroup == "preparing")
@@ -279,9 +287,11 @@ namespace AncientBook.Infrastructure.Persistence.Repositories
             string normalizedKeyword = VietnameseSearchHelper.Normalize(query.SearchKeyword);
             string normalizedBookTitle = VietnameseSearchHelper.Normalize(query.BookTitle);
 
-            // Lọc không dấu theo từ khóa người dùng hoặc tên sách sau khi đã áp dụng điều kiện lọc và sắp xếp SQL
+            // Lọc không dấu theo từ khóa người dùng hoặc mã đơn / tên sách sau khi đã áp dụng điều kiện lọc và sắp xếp SQL
             if (!string.IsNullOrEmpty(normalizedKeyword) || !string.IsNullOrEmpty(normalizedBookTitle))
             {
+                int? parsedOrderIdFromBookSearch = TryParseOrderIdSearch(normalizedBookTitle);
+
                 var candidates = await sortedQuery
                     .Select(o => new
                     {
@@ -308,6 +318,7 @@ namespace AncientBook.Infrastructure.Persistence.Repositories
                                 o.FullName);
 
                         bool bookTitleMatched = string.IsNullOrEmpty(normalizedBookTitle)
+                            || (parsedOrderIdFromBookSearch.HasValue && o.Id == parsedOrderIdFromBookSearch.Value)
                             || o.BookTitles.Any(title =>
                                 VietnameseSearchHelper.ContainsNormalized(title, normalizedBookTitle));
 
@@ -465,6 +476,33 @@ namespace AncientBook.Infrastructure.Persistence.Repositories
                 order.Reviews = reviews.Where(r => r.OrderId == order.Id).Select(r => new OrderHistoryReviewDto
                 { BookId = r.BookId, Rating = r.Rating, Content = r.Content, IsHidden = r.Status == ReviewStatus.Hidden }).ToList();
             }
+        }
+
+        // Tách mã đơn hàng hợp lệ từ chuỗi tìm kiếm đã chuẩn hóa (hỗ trợ #31, Đơn #31, ORD-00000031)
+        private static int? TryParseOrderIdSearch(string normalizedInput)
+        {
+            if (string.IsNullOrWhiteSpace(normalizedInput)) return null;
+
+            var candidate = normalizedInput.Trim();
+            if (candidate.StartsWith("don hang", StringComparison.Ordinal))
+            {
+                candidate = candidate["don hang".Length..].Trim();
+            }
+            else if (candidate.StartsWith("don", StringComparison.Ordinal))
+            {
+                candidate = candidate["don".Length..].Trim();
+            }
+            else if (candidate.StartsWith("ord-", StringComparison.Ordinal))
+            {
+                candidate = candidate["ord-".Length..].Trim();
+            }
+            else if (candidate.StartsWith("ord", StringComparison.Ordinal))
+            {
+                candidate = candidate["ord".Length..].Trim();
+            }
+
+            candidate = candidate.TrimStart('#').Trim();
+            return int.TryParse(candidate, out var orderId) && orderId > 0 ? orderId : null;
         }
     }
 }

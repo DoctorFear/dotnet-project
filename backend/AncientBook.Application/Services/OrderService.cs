@@ -318,7 +318,7 @@ namespace AncientBook.Application.Services
             {
                 throw new ArgumentException("Ngày bắt đầu không được lớn hơn ngày kết thúc.");
             }
-            if (!string.IsNullOrEmpty(query.OrderType) && !new[] { "all", "physical", "online", "mixed" }.Contains(query.OrderType))
+            if (!string.IsNullOrEmpty(query.OrderType) && !new[] { "all", "physical", "ebook", "rental", "online", "mixed" }.Contains(query.OrderType))
             {
                 throw new ArgumentException("Loại đơn hàng không hợp lệ.");
             }
