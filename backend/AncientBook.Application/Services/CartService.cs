@@ -34,6 +34,7 @@ namespace AncientBook.Application.Services
                     throw new InvalidOperationException($"Sách '{book.Title}' không hỗ trợ mua bản vật lý.");
                 }
                 if (request.Quantity < 1) request.Quantity = 1;
+                request.RentalDuration = null;
             }
             else if (request.PurchaseType == PurchaseType.Rental)
             {
@@ -64,26 +65,50 @@ namespace AncientBook.Application.Services
                 await _cartRepository.AddAsync(cart);
             }
 
-            var existingItem = await _cartRepository.GetCartItemAsync(cart.Id, request.BookId, request.PurchaseType);
+            var existingItem = await _cartRepository.GetCartItemByBookAsync(cart.Id, request.BookId);
 
             if (existingItem != null)
             {
-                if (request.PurchaseType == PurchaseType.Physical)
+                if (existingItem.PurchaseType == request.PurchaseType)
                 {
-                    existingItem.Quantity += request.Quantity;
-                }
-                else if (request.PurchaseType == PurchaseType.Rental)
-                {
-                    existingItem.RentalDuration = request.RentalDuration;
+                    if (request.PurchaseType == PurchaseType.Physical)
+                    {
+                        var nextQty = existingItem.Quantity + request.Quantity;
+                        if (nextQty > book.StockCount)
+                        {
+                            throw new InvalidOperationException($"Số lượng sách trong kho không đủ đáp ứng (Hiện còn: {book.StockCount} cuốn)!");
+                        }
+                        existingItem.Quantity = nextQty;
+                    }
+                    else if (request.PurchaseType == PurchaseType.Rental)
+                    {
+                        existingItem.RentalDuration = request.RentalDuration;
+                        existingItem.Quantity = 1;
+                    }
+                    else
+                    {
+                        existingItem.Quantity = 1;
+                        existingItem.RentalDuration = null;
+                    }
                 }
                 else
                 {
-                    existingItem.Quantity = 1;
+                    if (request.PurchaseType == PurchaseType.Physical && request.Quantity > book.StockCount)
+                    {
+                        throw new InvalidOperationException($"Số lượng sách trong kho không đủ đáp ứng (Hiện còn: {book.StockCount} cuốn)!");
+                    }
+                    existingItem.PurchaseType = request.PurchaseType;
+                    existingItem.Quantity = request.Quantity;
+                    existingItem.RentalDuration = request.RentalDuration;
                 }
                 await _cartRepository.UpdateItemAsync(existingItem);
             }
             else
             {
+                if (request.PurchaseType == PurchaseType.Physical && request.Quantity > book.StockCount)
+                {
+                    throw new InvalidOperationException($"Số lượng sách trong kho không đủ đáp ứng (Hiện còn: {book.StockCount} cuốn)!");
+                }
                 var newItem = new CartItem
                 {
                     CartId = cart.Id,
@@ -134,6 +159,9 @@ namespace AncientBook.Application.Services
                 decimal itemTotal = unitPrice * ci.Quantity;
                 grandTotal += itemTotal;
 
+                bool hasPublishedEbook = ci.Book.EbookEditions != null && ci.Book.EbookEditions.Any(e => e.Status == EditionPublishStatus.Published);
+                bool hasValidRentalPrice = ci.Book.WeeklyRentalPrice > 0 || ci.Book.MonthlyRentalPrice > 0 || ci.Book.YearlyRentalPrice > 0;
+
                 itemDtos.Add(new CartItemResponseDto
                 {
                     CartItemId = ci.Id,
@@ -147,7 +175,9 @@ namespace AncientBook.Application.Services
                     UnitPrice = unitPrice,
                     isSelected = ci.isSelected,
                     StockQuantity = ci.Book.StockCount,
-                    IsEBookAvailable = ci.Book.IsEBookAvailable
+                    IsPhysicalAvailable = ci.Book.IsPhysicalAvailable,
+                    IsEBookAvailable = ci.Book.IsEBookAvailable && hasPublishedEbook,
+                    IsRentalAvailable = ci.Book.IsRentalAvailable && hasPublishedEbook && hasValidRentalPrice
                 });
             }
 
@@ -186,6 +216,7 @@ namespace AncientBook.Application.Services
 
             var book = cartItem.Book ?? await _bookRepository.GetByIdAsync(cartItem.BookId);
             if (book == null) throw new KeyNotFoundException("Không tìm thấy thông tin sách.");
+            bool hasPublishedEbook = book.EbookEditions != null && book.EbookEditions.Any(e => e.Status == EditionPublishStatus.Published);
 
             if (request.PurchaseType == PurchaseType.Physical)
             {
@@ -198,13 +229,13 @@ namespace AncientBook.Application.Services
             }
             else if (request.PurchaseType == PurchaseType.Rental)
             {
-                if (!book.IsRentalAvailable) throw new InvalidOperationException("Sách này không hỗ trợ cho thuê online."); 
+                if (!book.IsRentalAvailable || !hasPublishedEbook) throw new InvalidOperationException("Sách này không hỗ trợ cho thuê online."); 
                 if (!request.RentalDuration.HasValue) throw new ArgumentException("Vui lòng chọn thời gian thuê.");
                 request.Quantity = 1;
             }
             else if (request.PurchaseType == PurchaseType.EBook)
             {
-                if (!book.IsEBookAvailable) throw new InvalidOperationException("Sách này không hỗ trợ mua E-Book online.");
+                if (!book.IsEBookAvailable || !hasPublishedEbook) throw new InvalidOperationException("Sách này không hỗ trợ mua E-Book online.");
                 request.Quantity = 1;
                 request.RentalDuration = null;
             }
@@ -212,9 +243,13 @@ namespace AncientBook.Application.Services
             if (cartItem.PurchaseType != request.PurchaseType)
             {
                 var conflictingItem = await _cartRepository.GetCartItemAsync(cart.Id, cartItem.BookId, request.PurchaseType);
-                if (conflictingItem != null)
+                if (conflictingItem != null && conflictingItem.Id != cartItem.Id)
                 {
-                    throw new InvalidOperationException("Sản phẩm với hình thức mua này đã có sẵn trong giỏ hàng. Vui lòng gộp hoặc xóa bớt.");
+                    if (request.PurchaseType == PurchaseType.Physical)
+                    {
+                        request.Quantity = Math.Min(book.StockCount, request.Quantity + conflictingItem.Quantity);
+                    }
+                    await _cartRepository.RemoveItemAsync(conflictingItem);
                 }
             }
 

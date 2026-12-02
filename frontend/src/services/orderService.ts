@@ -22,8 +22,11 @@ export const getOrderInvoicePdf = async (orderId: number | string): Promise<Blob
     return pdf;
 };
 
-export const cancelOrder = async (orderId: number): Promise<{ message: string }> => {
-    return requestApi<{ message: string }>(`/order/${orderId}/cancel`, { method: 'POST' });
+export const cancelOrder = async (orderId: number, bankAccount?: string): Promise<{ message: string }> => {
+    return requestApi<{ message: string }>(`/order/${orderId}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ bankAccount: bankAccount?.trim() || null }),
+    });
 };
 
 export const requestRefundOrder = async (orderId: number): Promise<{ message: string }> => {

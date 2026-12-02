@@ -150,7 +150,7 @@ export const CartPage: React.FC = () => {
 
             {/* Main Container */}
             <main className={styles.cartPageContainer}>
-                <a href="/" onClick={() => {navigate("/");}} className={styles.backToShop}>
+                <a href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }} className={styles.backToShop}>
                     <MoveLeft width={10} height={10} />
                     <span>Tiếp tục mua sắm sách khác</span>
                 </a>

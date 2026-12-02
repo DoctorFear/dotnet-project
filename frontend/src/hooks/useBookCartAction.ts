@@ -59,9 +59,9 @@ export const useCartData = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
-    const loadCart = useCallback(async () => {
+    const loadCart = useCallback(async (silent = false) => {
         try {
-            setLoading(true);
+            if (!silent) setLoading(true);
             setError(null);
             const data = await getCart();
             
@@ -76,7 +76,7 @@ export const useCartData = () => {
         } catch (err: any) {
             setError(err.message || 'Đã xảy ra lỗi khi tải giỏ hàng.');
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     }, []);
 
@@ -86,12 +86,12 @@ export const useCartData = () => {
 
     const updateItemQty = async (cartItemId: number, newQuantity: number, purchaseType: number, rentalDuration?: number | null, isSelected?: Boolean) => {
         await updateCart(cartItemId, { quantity: newQuantity, purchaseType, rentalDuration, isSelected });
-        await loadCart();
+        await loadCart(true);
     };
 
     const removeCartItem = async (cartItemId: number) => {
         await deleteItemsCart(cartItemId);
-        await loadCart();
+        await loadCart(true);
     };
 
     return {

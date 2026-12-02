@@ -20,6 +20,7 @@ export const CheckoutPage: React.FC = () => {
 
     const [fallbackItems, setFallbackItems] = useState<CheckoutItem[]>([]);
     const [isResolvingCart, setIsResolvingCart] = useState(stateItems.length === 0);
+    const [missingAddressModalDismissed, setMissingAddressModalDismissed] = useState(false);
 
     const cartItems = stateItems.length > 0 ? stateItems : fallbackItems;
 
@@ -413,17 +414,112 @@ export const CheckoutPage: React.FC = () => {
                             <span className={styles.totalPriceVal}>{finalTotal.toLocaleString('vi-VN')} đ</span>
                         </div>
 
+                        <div
+                            style={{
+                                marginTop: '14px',
+                                padding: '10px 12px',
+                                backgroundColor: '#fffbeb',
+                                border: '1px solid #fde68a',
+                                borderRadius: '8px',
+                                fontSize: '12.5px',
+                                color: '#92400e',
+                                lineHeight: '1.5',
+                            }}
+                        >
+                            <strong>Lưu ý khi thanh toán:</strong> Các sản phẩm <strong>Thuê đọc</strong> và <strong>Mua E-Book</strong> sẽ <strong>không thể hoàn tiền</strong> sau khi thanh toán thành công.
+                        </div>
+
                         <button
                             type="button"
                             className={styles.btnCompleteOrder}
-                            onClick={submitCheckout}
-                            disabled={isProcessing || (hasPhysicalItem && (isLoadingAddresses || addresses.length === 0))}
+                            onClick={() => {
+                                if (hasPhysicalItem && !isLoadingAddresses && addresses.length === 0) {
+                                    setMissingAddressModalDismissed(false);
+                                    return;
+                                }
+                                void submitCheckout();
+                            }}
+                            disabled={isProcessing || (hasPhysicalItem && isLoadingAddresses)}
                         >
                             {isProcessing ? 'Đang xử lý...' : 'Đặt mua đơn hàng ngay'}
                         </button>
                     </section>
                 </div>
             </main>
+
+            {hasPhysicalItem && !isLoadingAddresses && addresses.length === 0 && !missingAddressModalDismissed && (
+                <div
+                    role="presentation"
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        backgroundColor: 'rgba(7, 18, 51, 0.5)',
+                        backdropFilter: 'blur(2px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '16px',
+                        zIndex: 9999,
+                    }}
+                    onClick={() => setMissingAddressModalDismissed(true)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            width: '100%',
+                            maxWidth: '420px',
+                            backgroundColor: '#ffffff',
+                            borderRadius: '12px',
+                            border: '1px solid #dbe4f3',
+                            boxShadow: '0 20px 50px rgba(7, 18, 51, 0.25)',
+                            overflow: 'hidden',
+                        }}
+                    >
+                        <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
+                            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#0f172a' }}>
+                                Chưa có địa chỉ nhận hàng
+                            </h3>
+                        </div>
+                        <div style={{ padding: '18px 20px', fontSize: '14px', color: '#334155', lineHeight: 1.55 }}>
+                            Bạn chưa có địa chỉ nhận hàng. Xin hãy cập nhật địa chỉ trong hồ sơ cá nhân trước khi thanh toán.
+                        </div>
+                        <div style={{ padding: '12px 20px', display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid #e2e8f0', backgroundColor: '#fafcff' }}>
+                            <button
+                                type="button"
+                                onClick={() => setMissingAddressModalDismissed(true)}
+                                style={{
+                                    padding: '8px 16px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #cbd5e1',
+                                    backgroundColor: '#ffffff',
+                                    color: '#475569',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                Đóng
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => navigate('/profile')}
+                                style={{
+                                    padding: '8px 18px',
+                                    borderRadius: '6px',
+                                    border: 'none',
+                                    backgroundColor: '#0B409C',
+                                    color: '#ffffff',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                OK
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {isSuccessModalOpen && (
                 <div className={styles.successModalOverlay} style={{ display: 'flex' }}>

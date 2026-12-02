@@ -98,12 +98,20 @@ namespace AncientBook.API.Controllers
 
         [HttpPost("sepay-ipn")]
         [AllowAnonymous]
-        public async Task<IActionResult> SePayIpn([FromBody] JsonElement ipnPayload)
+        public async Task<IActionResult> SePayIpn()
         {
             try
             {
-                await _checkoutService.HandleSePayIpnAsync(
-                    ipnPayload, Request.Headers.Authorization.ToString());
+                using var reader = new System.IO.StreamReader(Request.Body, System.Text.Encoding.UTF8);
+                var rawPayload = await reader.ReadToEndAsync();
+                if (string.IsNullOrWhiteSpace(rawPayload))
+                    return BadRequest(new { success = false, message = "Payload webhook rỗng." });
+
+                using var doc = JsonDocument.Parse(rawPayload);
+                var signature = Request.Headers["X-SePay-Signature"].ToString();
+                var timestamp = Request.Headers["X-SePay-Timestamp"].ToString();
+
+                await _checkoutService.HandleSePayIpnAsync(doc.RootElement.Clone(), rawPayload, signature, timestamp);
                 return Ok(new { success = true, message = "Webhook processed successfully" });
             }
             catch (Exception ex)

@@ -48,9 +48,12 @@ namespace AncientBook.Application.Services
 
                 var prevStatus = order.Status;
                 var wasPaid = order.IsPaid;
+                bool hasKeptPaidDigital = wasPaid && order.OrderItems.Any(i =>
+                    i.PurchaseType == PurchaseType.Rental ||
+                    (i.PurchaseType == PurchaseType.EBook && i.UnitPrice > 0));
                 order.Status = OrderStatus.Failed;
                 order.PayUrl = null;
-                order.IsPaid = false;
+                order.IsPaid = hasKeptPaidDigital;
                 order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
                 order.UpdatedBy = string.IsNullOrWhiteSpace(updatedBy) ? "Admin" : updatedBy;
                 var failActorId = int.TryParse(updatedBy, out var parsedFailActorId) ? parsedFailActorId : (int?)null;
@@ -130,16 +133,16 @@ namespace AncientBook.Application.Services
 
             if (hasPhysical)
             {
-                bool hasDigital = order.OrderItems.Any(i => i.PurchaseType is PurchaseType.EBook or PurchaseType.Rental);
+                bool hasImmediateDigital = order.OrderItems.Any(i => i.PurchaseType == PurchaseType.Rental || (i.PurchaseType == PurchaseType.EBook && i.UnitPrice > 0));
                 WorkflowSupport.StatusHistory(_workflow, order, previousStatus, order.UpdatedBy,
-                    hasDigital
-                        ? "Nhân viên xác nhận đơn; kích hoạt E-Book/Thuê vào tài khoản và chuyển sách vật lý sang hàng đợi UC35."
+                    hasImmediateDigital
+                        ? "Nhân viên xác nhận đơn; kích hoạt E-Book/Thuê đã mua vào tài khoản và chuyển sách vật lý sang hàng đợi UC35."
                         : "Nhân viên xác nhận đơn; chuyển sang hàng đợi UC35.");
                 WorkflowSupport.Audit(_workflow, "OrderConfirmed", "Order", orderId,
-                    new { Status = previousStatus }, new { order.Status, DigitalActivated = hasDigital }, actorId);
+                    new { Status = previousStatus }, new { order.Status, DigitalActivated = hasImmediateDigital }, actorId);
                 WorkflowSupport.Notify(_workflow,
-                    hasDigital
-                        ? $"Đơn #{orderId} đã được xác nhận. Sách E-Book / Thuê đã được đưa vào Thư viện của bạn; sách vật lý đang chuyển sang khâu đóng gói."
+                    hasImmediateDigital
+                        ? $"Đơn #{orderId} đã được xác nhận. Sách E-Book / Thuê đã mua được đưa vào Thư viện của bạn; sách vật lý đang chuyển sang khâu đóng gói."
                         : $"Đơn #{orderId} đã được xác nhận và chuyển sang khâu đóng gói.",
                     orderId, order.UserId);
                 await _workflow.SaveChangesAsync();
@@ -163,7 +166,7 @@ namespace AncientBook.Application.Services
             return true;
         }
 
-        public async Task<bool> CancelOrder(int orderId, int userId)
+        public async Task<bool> CancelOrder(int orderId, int userId, string? bankAccount = null)
         {
             await using var transaction = await _workflow.BeginWorkflowTransactionAsync();
             await _workflow.LockOrderAsync(orderId);
@@ -181,6 +184,15 @@ namespace AncientBook.Application.Services
             if (order.Status != OrderStatus.Pending && order.Status != OrderStatus.Confirmed)
             {
                 throw new InvalidOperationException($"Không thể hủy đơn hàng đã ở trạng thái hiện tại ({order.Status}).");
+            }
+            if (order.IsPaid && (order.OrderItems == null || !order.OrderItems.Any(i => i.PurchaseType == PurchaseType.Physical)))
+            {
+                throw new InvalidOperationException("Đơn hàng E-Book hoặc thuê sách đã thanh toán không thể hủy hoặc hoàn tiền.");
+            }
+            var trimmedBankAccount = bankAccount?.Trim();
+            if (order.IsPaid && string.IsNullOrWhiteSpace(trimmedBankAccount))
+            {
+                throw new InvalidOperationException("Đơn hàng đã thanh toán, vui lòng nhập thông tin tài khoản ngân hàng để được hoàn tiền.");
             }
 
             var previousStatus = order.Status;
@@ -218,9 +230,13 @@ namespace AncientBook.Application.Services
                 }
             }
 
+            bool hasKeptPaidDigital = wasPaid && order.OrderItems != null && order.OrderItems.Any(i =>
+                i.PurchaseType == PurchaseType.Rental ||
+                (i.PurchaseType == PurchaseType.EBook && i.UnitPrice > 0));
+
             if (order.IsPaid)
             {
-                order.IsPaid = false;
+                order.IsPaid = hasKeptPaidDigital;
             }
             else
             {
@@ -229,9 +245,23 @@ namespace AncientBook.Application.Services
 
             WorkflowSupport.Audit(_workflow, "OrderCancelled", "Order", orderId,
                 new { Status = previousStatus, IsPaid = wasPaid },
-                new { order.Status, order.IsPaid, RestockedItems = restockedItems },
+                new { order.Status, order.IsPaid, RestockedItems = restockedItems, KeptPaidDigital = hasKeptPaidDigital, RefundBankAccount = trimmedBankAccount },
                 userId,
-                $"Khách hàng #{userId} hủy đơn #{orderId}; hoàn kho {restockedCount} cuốn.");
+                hasKeptPaidDigital
+                    ? $"Khách hàng #{userId} hủy phần sách vật lý đơn #{orderId}; hoàn kho {restockedCount} cuốn, giữ nguyên E-Book và gói thuê đã thanh toán.{(wasPaid && !string.IsNullOrWhiteSpace(trimmedBankAccount) ? $" STK hoàn tiền: {trimmedBankAccount}" : string.Empty)}"
+                    : $"Khách hàng #{userId} hủy đơn #{orderId}; hoàn kho {restockedCount} cuốn.{(wasPaid && !string.IsNullOrWhiteSpace(trimmedBankAccount) ? $" STK hoàn tiền: {trimmedBankAccount}" : string.Empty)}");
+            if (wasPaid && !string.IsNullOrWhiteSpace(trimmedBankAccount))
+            {
+                WorkflowSupport.Notify(_workflow,
+                    $"Khách hàng #{userId} đã hủy đơn #{orderId} (đã thanh toán) và cung cấp STK nhận hoàn tiền: {trimmedBankAccount}.",
+                    orderId);
+            }
+            if (hasKeptPaidDigital)
+            {
+                WorkflowSupport.Notify(_workflow,
+                    $"Đơn #{orderId} đã hủy phần sách vật lý. Sách thuê và E-Book đã thanh toán vẫn được giữ trong Thư viện của bạn.",
+                    orderId, order.UserId);
+            }
             await _workflow.SaveChangesAsync();
 
             await _orderRepository.UpdateAsync(order);
@@ -250,6 +280,10 @@ namespace AncientBook.Application.Services
                 throw new KeyNotFoundException($"Không tìm thấy đơn hàng với ID: {orderId}");
             }
 
+            if (order.OrderItems == null || !order.OrderItems.Any(i => i.PurchaseType == PurchaseType.Physical))
+            {
+                throw new InvalidOperationException("Đơn hàng chỉ gồm E-Book hoặc thuê sách không được hoàn tiền sau khi thanh toán.");
+            }
             if (order.Status != OrderStatus.Completed)
             {
                 throw new InvalidOperationException($"Không thể hoàn đơn hàng đã ở trạng thái hiện tại ({order.Status}).");

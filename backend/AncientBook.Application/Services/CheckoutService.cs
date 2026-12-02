@@ -150,7 +150,11 @@ namespace AncientBook.Application.Services
                                 (i.Order.Status == OrderStatus.Confirmed ||
                                  i.Order.Status == OrderStatus.Prepared ||
                                  i.Order.Status == OrderStatus.Shipping ||
-                                 (i.Order.Status == OrderStatus.Completed && i.Order.IsPaid)) &&
+                                 (i.Order.Status == OrderStatus.Completed && i.Order.IsPaid) ||
+                                 (i.Order.IsPaid && (i.Order.Status == OrderStatus.ReturnRequested ||
+                                                     i.Order.Status == OrderStatus.ReturnApproved ||
+                                                     i.Order.Status == OrderStatus.Returned ||
+                                                     i.Order.Status == OrderStatus.Failed))) &&
                                 i.RentalEndDate > rentalStart)
                             .MaxAsync(i => i.RentalEndDate);
                         var rentalBaseDate = currentRentalEnd ?? rentalStart.Value;
@@ -421,12 +425,25 @@ namespace AncientBook.Application.Services
             return paymentUrl;
         }
 
-        public async Task HandleSePayIpnAsync(JsonElement ipnData, string? authorizationHeader)
+        public async Task HandleSePayIpnAsync(JsonElement ipnData, string rawPayload, string? signatureHeader, string? timestampHeader = null)
         {
-            var webhookKey = Environment.GetEnvironmentVariable("SEPAY_WEBHOOK_API_KEY");
-            if (string.IsNullOrWhiteSpace(webhookKey))
-                throw new InvalidOperationException("Chưa cấu hình khóa xác thực webhook SePay.");
-            if (!SecureEquals($"Apikey {webhookKey}", authorizationHeader?.Trim() ?? string.Empty))
+            var webhookSecret = Environment.GetEnvironmentVariable("SEPAY_WEBHOOK_SECRET")?.Trim();
+            if (string.IsNullOrWhiteSpace(webhookSecret))
+                throw new InvalidOperationException("Chưa cấu hình SEPAY_WEBHOOK_SECRET để xác thực HMAC-SHA256 webhook SePay.");
+
+            if (string.IsNullOrWhiteSpace(signatureHeader))
+                throw new UnauthorizedAccessException("Thiếu chữ ký X-Sepay-Signature trong webhook SePay.");
+
+            var signedContent = string.IsNullOrWhiteSpace(timestampHeader)
+                ? rawPayload
+                : $"{timestampHeader.Trim()}.{rawPayload}";
+
+            var expectedSignature = ComputeHmacSha256(signedContent, webhookSecret);
+            var incomingSignature = signatureHeader.Trim();
+            if (incomingSignature.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase))
+                incomingSignature = incomingSignature["sha256=".Length..];
+
+            if (!SecureEquals(expectedSignature, incomingSignature.ToLowerInvariant()))
                 throw new UnauthorizedAccessException("Xác thực webhook SePay không hợp lệ.");
 
             if (!string.Equals(JsonText(ipnData, "transferType"), "in", StringComparison.OrdinalIgnoreCase)
@@ -438,7 +455,7 @@ namespace AncientBook.Application.Services
             if (!match.Success || !int.TryParse(match.Groups[1].Value, out var orderId))
                 throw new InvalidOperationException("Không tìm thấy mã đơn hợp lệ trong webhook SePay.");
 
-            var configuredAccount = Environment.GetEnvironmentVariable("SEPAY_ACCOUNT_NUMBER");
+            var configuredAccount = Environment.GetEnvironmentVariable("SEPAY_ACCOUNT");
             if (!string.IsNullOrWhiteSpace(configuredAccount)
                 && ipnData.TryGetProperty("accountNumber", out var accountValue)
                 && !SecureEquals(configuredAccount, accountValue.GetString() ?? string.Empty))
@@ -470,6 +487,15 @@ namespace AncientBook.Application.Services
             await _workflow.SaveChangesAsync();
             await _loyalty.ProcessPaidDigitalOrderAsync(order.Id);
             await transaction.CommitAsync();
+        }
+
+        private static string ComputeHmacSha256(string text, string key)
+        {
+            var keyBytes = Encoding.UTF8.GetBytes(key);
+            var textBytes = Encoding.UTF8.GetBytes(text);
+            using var hmac = new HMACSHA256(keyBytes);
+            var hashBytes = hmac.ComputeHash(textBytes);
+            return BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
         }
 
         public async Task<int> ReconcileUnpaidOnlineOrdersAsync(CancellationToken cancellationToken = default)

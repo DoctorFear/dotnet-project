@@ -46,9 +46,15 @@ export const CartItemCard: React.FC<CartItemDto> = ({
                     value={item.purchaseType}
                     onChange={(e) => onFormatChange(item.cartItemId, Number(e.target.value))}
                 >
-                    <option value={1}>Sách Giấy</option>
-                    <option value={3}>E-Book Online</option>
-                    <option value={2}>Thuê Đọc</option>
+                    {(item.isPhysicalAvailable || item.purchaseType === 1) && (
+                        <option value={1}>Sách Giấy</option>
+                    )}
+                    {(item.isEBookAvailable || item.purchaseType === 3) && (
+                        <option value={3}>E-Book Online</option>
+                    )}
+                    {(item.isRentalAvailable || item.purchaseType === 2) && (
+                        <option value={2}>Thuê Đọc</option>
+                    )}
                 </select>
 
                 <div className={styles.dynamicControlWrapper}>

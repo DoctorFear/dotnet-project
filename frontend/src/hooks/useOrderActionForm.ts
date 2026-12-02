@@ -76,9 +76,13 @@ export const useOrderActionForm = (order: Order, initialItem?: OrderItem) => {
         if (reading) return;
         if (mode === 'cancel') {
             if (!canCancelOrder(order)) { setError('Đơn hàng không còn ở trạng thái có thể hủy.'); return; }
+            if (order.isPaid && !bankAccount.trim()) {
+                setError('Vui lòng nhập số tài khoản ngân hàng để được chuyển khoản hoàn tiền.');
+                return;
+            }
             setReading(true); setError('');
             try {
-                await cancelOrder(order.id);
+                await cancelOrder(order.id, order.isPaid ? bankAccount.trim() : undefined);
                 const balance = await api.balance().catch(() => null);
                 if (balance) updateUser({ fPoints: balance.currentPoints });
                 notifyOrderHistoryChanged();

@@ -11,7 +11,7 @@ namespace AncientBook.Application.Interfaces
         Task<bool> IsOrderOnlinePaidAsync(int orderId, int requesterUserId);
         Task<string> CreateVnPayUrlAsync(int orderId, string clientIpAddress, int requesterUserId);
         Task<string> CreateSePayUrlAsync(int orderId, int requesterUserId);
-        Task HandleSePayIpnAsync(JsonElement ipnData, string? authorizationHeader);
+        Task HandleSePayIpnAsync(JsonElement ipnData, string rawPayload, string? signatureHeader, string? timestampHeader = null);
         Task<int> ReconcileUnpaidOnlineOrdersAsync(CancellationToken cancellationToken = default);
     }
 }

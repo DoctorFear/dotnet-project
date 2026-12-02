@@ -100,4 +100,9 @@ namespace AncientBook.Application.DTOs
         public string Author { get; set; } = string.Empty;
         public string? CoverImg { get; set; }
     }
+
+    public class CancelOrderRequest
+    {
+        public string? BankAccount { get; set; }
+    }
 }

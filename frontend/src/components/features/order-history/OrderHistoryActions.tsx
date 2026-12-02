@@ -37,6 +37,9 @@ export default function OrderHistoryActions({ order, item, detailPath, returnPat
 
     const reviewed = (entry: OrderItem) => order.reviews?.some(value => value.itemId ? value.itemId === entry.id : value.bookId === bookIdOf(entry));
     const needsReview = item ? !reviewed(item) : order.orderItems.some(entry => !reviewed(entry));
+    const hasPhysicalInOrder = order.orderItems.some(entry => purchaseType(entry) === 'physical');
+    const hasGiftedEbook = hasPhysicalInOrder && order.orderItems.some(entry => purchaseType(entry) === 'ebook' && entry.unitPrice === 0);
+    const isGiftedEbookPendingConfirm = Boolean(item && purchaseType(item) === 'ebook' && item.unitPrice === 0 && hasPhysicalInOrder && !order.receiptConfirmedAt);
     return <>
         <div className={styles.actions}>
             {!item && detailPath && <button type="button" className={styles.secondary} onClick={() => navigate(detailPath, { state: { returnPath } })}>Xem chi tiết</button>}
@@ -48,7 +51,7 @@ export default function OrderHistoryActions({ order, item, detailPath, returnPat
             {!item && canCancelOrder(order) && <button type="button" className={styles.danger} onClick={() => form.open('cancel')}>Hủy đơn</button>}
             {allowReview && canReviewOrder(order) && needsReview && <button type="button" className={styles.primary} onClick={() => form.open('review')}>Đánh giá</button>}
             {!item && canReturnOrder(order) && withinReturnWindow(order) && <button type="button" className={styles.danger} onClick={() => form.open('return')}>Hoàn hàng</button>}
-            {item && [OrderStatus.Confirmed, OrderStatus.Prepared, OrderStatus.Shipping, OrderStatus.Completed].includes(order.status) && (purchaseType(item) === 'ebook' || purchaseType(item) === 'rental') && bookIdOf(item) > 0 && <button type="button" className={styles.primary} onClick={() => navigate(`/reader/${bookIdOf(item)}`)}>Đọc sách ngay</button>}
+            {item && !isGiftedEbookPendingConfirm && ([OrderStatus.Confirmed, OrderStatus.Prepared, OrderStatus.Shipping, OrderStatus.Completed].includes(order.status) || (order.isPaid && [OrderStatus.Failed, OrderStatus.ReturnRequested, OrderStatus.ReturnApproved, OrderStatus.Returned].includes(order.status))) && (purchaseType(item) === 'ebook' || purchaseType(item) === 'rental') && bookIdOf(item) > 0 && <button type="button" className={styles.primary} onClick={() => navigate(`/reader/${bookIdOf(item)}`)}>Đọc sách ngay</button>}
             {item && order.status === OrderStatus.Completed && purchaseType(item) !== 'ebook' && bookIdOf(item) > 0 && <button type="button" className={styles.secondary} onClick={() => navigate(purchaseLink(item))}>{purchaseType(item) === 'rental' ? 'Gia hạn' : 'Mua lại'}</button>}
         </div>
         {confirmReceiptOpen && (
@@ -87,7 +90,9 @@ export default function OrderHistoryActions({ order, item, detailPath, returnPat
                         </h3>
                     </div>
                     <div style={{ padding: '18px 20px', fontSize: '14px', color: '#334155', lineHeight: 1.55 }}>
-                        Xác nhận bạn đã nhận được hàng? Sau khi xác nhận, điểm F-Point sẽ được cộng vào ví, bạn có thể đánh giá sản phẩm và không thể yêu cầu hoàn trả hàng nữa.
+                        {hasGiftedEbook
+                            ? 'Xác nhận bạn đã nhận được hàng? Sau khi xác nhận, E-Book tặng kèm sẽ được giao vào Thư viện của bạn, điểm F-Point sẽ được cộng vào ví, bạn có thể đánh giá sản phẩm và không thể yêu cầu hoàn trả hàng nữa.'
+                            : 'Xác nhận bạn đã nhận được hàng? Sau khi xác nhận, điểm F-Point sẽ được cộng vào ví, bạn có thể đánh giá sản phẩm và không thể yêu cầu hoàn trả hàng nữa.'}
                     </div>
                     <div style={{ padding: '12px 20px', display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid #e2e8f0', backgroundColor: '#fafcff' }}>
                         <button type="button" className={styles.secondary} disabled={confirmingReceipt} onClick={() => setConfirmReceiptOpen(false)}>

@@ -11,7 +11,9 @@ export interface CartItem {
     totalPrice: number;
     isSelected?: boolean;
     stockQuantity?: number;
+    isPhysicalAvailable?: boolean;
     isEBookAvailable?: boolean;
+    isRentalAvailable?: boolean;
 }
 
 export interface CartItemDto {  

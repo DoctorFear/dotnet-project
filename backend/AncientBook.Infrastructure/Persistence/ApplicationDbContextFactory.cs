@@ -11,7 +11,7 @@ namespace AncientBook.Infrastructure.Persistence
             var optionsBuilder = new DbContextOptionsBuilder<ApplicationDbContext>();
 
             var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-                ?? "Host=127.0.0.1;Port=5433;Database=dotnet;Username=postgres;Password=rootpassword@123;s";
+                ?? "Host=127.0.0.1;Port=5433;Database=dotnet;Username=postgres;Password=rootpassword@123;";
 
             optionsBuilder.UseNpgsql(connectionString);
 

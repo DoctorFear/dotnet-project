@@ -140,10 +140,16 @@ namespace AncientBook.Application.Services
                     i.Order != null &&
                     i.Order.UserId == userId &&
                     (i.PurchaseType == PurchaseType.EBook || i.PurchaseType == PurchaseType.Rental) &&
-                    (i.Order.Status == OrderStatus.Confirmed ||
-                     i.Order.Status == OrderStatus.Prepared ||
-                     i.Order.Status == OrderStatus.Shipping ||
-                     (i.Order.Status == OrderStatus.Completed && i.Order.IsPaid)));
+                    ((i.PurchaseType == PurchaseType.EBook && i.UnitPrice == 0 && i.Order.OrderItems.Any(p => p.PurchaseType == PurchaseType.Physical))
+                        ? (i.Order.Status == OrderStatus.Completed && i.Order.IsPaid && i.Order.ReceiptConfirmedAt != null)
+                        : (i.Order.Status == OrderStatus.Confirmed ||
+                           i.Order.Status == OrderStatus.Prepared ||
+                           i.Order.Status == OrderStatus.Shipping ||
+                           (i.Order.Status == OrderStatus.Completed && i.Order.IsPaid) ||
+                           (i.Order.IsPaid && (i.Order.Status == OrderStatus.ReturnRequested ||
+                                               i.Order.Status == OrderStatus.ReturnApproved ||
+                                               i.Order.Status == OrderStatus.Returned ||
+                                               i.Order.Status == OrderStatus.Failed)))));
 
             if (targetBookId.HasValue)
             {

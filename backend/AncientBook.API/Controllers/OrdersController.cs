@@ -26,7 +26,7 @@ namespace AncientBook.API.Controllers
 
         [HttpPost("{id}/cancel")]
         [Authorize(Roles = "Member")]
-        public async Task<IActionResult> CancelOrder(int id)
+        public async Task<IActionResult> CancelOrder(int id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] CancelOrderRequest? request = null)
         {
             try
             {
@@ -34,7 +34,7 @@ namespace AncientBook.API.Controllers
                     ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                 if (!int.TryParse(userIdClaim, out var userId))
                     return Unauthorized(new { message = "Không xác định được người dùng." });
-                var result = await _orderService.CancelOrder(id, userId);
+                var result = await _orderService.CancelOrder(id, userId, request?.BankAccount);
                 if (result)
                 {
                     return Ok(new { message = $"Đã gửi yêu cầu hủy hoặc hủy thành công đơn hàng #{id}." });

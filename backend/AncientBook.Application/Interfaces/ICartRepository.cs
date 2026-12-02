@@ -7,6 +7,7 @@ namespace AncientBook.Infrastructure.Repositories
     {
         Task<Cart?> GetByUserIdAsync(int userId);
         Task<CartItem?> GetCartItemAsync(int cartId, int bookId, PurchaseType purchaseType);
+        Task<CartItem?> GetCartItemByBookAsync(int cartId, int bookId);
         Task AddAsync(Cart cart);
         Task AddItemAsync(CartItem cartItem);
         Task UpdateItemAsync(CartItem cartItem);

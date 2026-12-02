@@ -58,6 +58,12 @@ public partial class FPointService
             order.UpdatedBy = userId.ToString();
             WorkflowSupport.Audit(_db, "ReceiptConfirmed", "Order", orderId, new { ReceiptConfirmedAt = (DateTime?)null },
                 new { order.ReceiptConfirmedAt }, userId, "Khách đồng ý kết thúc quyền đổi trả/hoàn tiền.");
+            if (await _db.Set<OrderItem>().AnyAsync(i => i.OrderId == orderId && i.PurchaseType == PurchaseType.EBook && i.UnitPrice == 0))
+            {
+                WorkflowSupport.Notify(_db,
+                    $"Đơn #{orderId} đã xác nhận nhận hàng. E-Book tặng kèm đã được giao vào Thư viện của bạn.",
+                    orderId, userId);
+            }
             await _db.SaveChangesAsync();
         }
         await AwardCompletedOrderAsync(orderId);
@@ -70,6 +76,9 @@ public partial class FPointService
     {
         var order = await _db.Set<Order>().AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId)
             ?? throw new KeyNotFoundException("Không tìm thấy đơn hàng.");
+        bool hasPhysical = await _db.Set<OrderItem>().AnyAsync(i => i.OrderId == orderId && i.PurchaseType == PurchaseType.Physical);
+        if (!hasPhysical)
+            throw new InvalidOperationException("Đơn hàng chỉ gồm E-Book hoặc thuê sách không được hoàn tiền sau khi thanh toán.");
         if (order.ReceiptConfirmedAt.HasValue)
             throw new InvalidOperationException("Bạn đã xác nhận nhận hàng và kết thúc quyền đổi trả/hoàn tiền của đơn này.");
         var earn = await _db.Set<FPoints>().AsNoTracking()

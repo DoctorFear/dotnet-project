@@ -21,6 +21,7 @@ namespace AncientBook.Infrastructure.Repositories
             return await _context.Carts
                 .Include(c => c.CartItems)
                 .ThenInclude(ci => ci.Book)
+                .ThenInclude(b => b!.EbookEditions)
                 .FirstOrDefaultAsync(c => c.UserId == userId);
         }
 
@@ -28,6 +29,12 @@ namespace AncientBook.Infrastructure.Repositories
         {
             return await _context.CartItems
                 .FirstOrDefaultAsync(ci => ci.CartId == cartId && ci.BookId == bookId && ci.PurchaseType == purchaseType);
+        }
+
+        public async Task<CartItem?> GetCartItemByBookAsync(int cartId, int bookId)
+        {
+            return await _context.CartItems
+                .FirstOrDefaultAsync(ci => ci.CartId == cartId && ci.BookId == bookId);
         }
 
         public async Task AddAsync(Cart cart)
@@ -63,6 +70,7 @@ namespace AncientBook.Infrastructure.Repositories
         {
             return await _context.CartItems
                 .Include(ci => ci.Book)
+                .ThenInclude(b => b!.EbookEditions)
                 .FirstOrDefaultAsync(ci => ci.Id == cartItemId);
         }
     }
