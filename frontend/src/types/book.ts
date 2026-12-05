@@ -49,11 +49,14 @@ export type AdminBookStatus = BookData['status'];
 // Kiểu dữ liệu sách dùng chung cho giao diện quản lý.
 export type AdminBookData = BookData & Partial<Omit<BookDetailData, keyof BookData>> & { orderCount?: number };
 
+export type BookFormatFilter = 'physical' | 'ebook' | 'rental';
+
 export interface BookFilterParams {
     searchTerm?: string;
     author?: string;
     categoryIds?: number[];
     publisherIds?: number[];
+    formats?: BookFormatFilter[];
     minPrice?: number;
     maxPrice?: number;
     publicationYear?: number;
@@ -72,6 +75,7 @@ export type SaveBookRequest = Omit<BookData, 'id' | 'publisher' | 'categories' |
 export interface StorefrontFilterParams {
     categoryIds: number[];
     publisherIds: number[];
+    formats?: BookFormatFilter[];
     minPrice: number;
     maxPrice: number;
     publishYear: string;

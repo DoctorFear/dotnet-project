@@ -3,7 +3,7 @@ import { Funnel } from 'lucide-react';
 import styles from './SidebarFilter.module.css';
 import PriceRangeSlider from './PriceRangeSlider';
 
-import type { StorefrontFilterParams as FilterParams } from '../../../types/book';
+import type { BookFormatFilter, StorefrontFilterParams as FilterParams } from '../../../types/book';
 
 interface SidebarFilterProps {
     publicationYears?: number[];
@@ -28,9 +28,10 @@ export const SidebarFilter: React.FC<SidebarFilterProps> = ({
     const maxPrice = filters.maxPrice ?? 1000000;
     const ratingGroup = filters.maxRatingExclusive === 3 ? 'below3' : filters.minRating ? String(filters.minRating) : 'all';
 
-    // Lựa chọn thể loại và nhà xuất bản do bộ điều khiển trang quản lý.
+    // Lựa chọn thể loại, nhà xuất bản và hình thức bán do bộ điều khiển trang quản lý.
     const selectedCategories = filters.categoryIds ?? [];
     const selectedPublishers = filters.publisherIds ?? [];
+    const selectedFormats = filters.formats ?? [];
 
     const handlePriceChange = (min: number, max: number) => {
         onFilterChange({ minPrice: min, maxPrice: max });
@@ -52,6 +53,15 @@ export const SidebarFilter: React.FC<SidebarFilterProps> = ({
             : [...selectedPublishers, publisherId];
 
         onFilterChange({ publisherIds: nextPublishers });
+    };
+
+    // Xử lý chọn hoặc bỏ chọn hình thức bán khả dụng
+    const handleFormatToggle = (format: BookFormatFilter) => {
+        const nextFormats = selectedFormats.includes(format)
+            ? selectedFormats.filter((item) => item !== format)
+            : [...selectedFormats, format];
+
+        onFilterChange({ formats: nextFormats });
     };
 
     // Xóa sạch trạng thái chọn khi Reset bộ lọc
@@ -95,6 +105,29 @@ export const SidebarFilter: React.FC<SidebarFilterProps> = ({
                                 onChange={() => handlePublisherToggle(pub.id)}
                             />
                             {pub.name}
+                        </label>
+                    ))}
+                </div>
+            </div>
+
+            {/* Lọc Hình thức bán */}
+            <div className={styles.filterGroup}>
+                <label className={styles.filterLabel}>Hình thức bán</label>
+                <div className={styles.optimizedListBox}>
+                    {(
+                        [
+                            { value: 'physical', label: 'Sách giấy' },
+                            { value: 'ebook', label: 'E-Book' },
+                            { value: 'rental', label: 'Thuê đọc' },
+                        ] as const
+                    ).map((item) => (
+                        <label key={item.value} className={styles.optimizedItem}>
+                            <input
+                                type="checkbox"
+                                checked={selectedFormats.includes(item.value)}
+                                onChange={() => handleFormatToggle(item.value)}
+                            />
+                            {item.label}
                         </label>
                     ))}
                 </div>

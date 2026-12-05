@@ -140,6 +140,7 @@ export const useBookManagement = () => {
     const [statusFilter, setStatusFilter] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('');
     const [publisherFilter, setPublisherFilter] = useState('');
+    const [formatFilter, setFormatFilter] = useState('');
     const [minPrice, setMinPrice] = useState('');
     const [maxPrice, setMaxPrice] = useState('');
     const [page, setPage] = useState(1);
@@ -218,6 +219,11 @@ export const useBookManagement = () => {
                     !categoryFilter || book.categoryIds.includes(Number(categoryFilter));
                 const matchesPublisher =
                     !publisherFilter || book.publisherId === Number(publisherFilter);
+                const matchesFormat =
+                    !formatFilter ||
+                    (formatFilter === 'physical' && book.isPhysicalAvailable) ||
+                    (formatFilter === 'ebook' && book.isEBookAvailable) ||
+                    (formatFilter === 'rental' && book.isRentalAvailable);
                 const matchesMinPrice = !minPrice || book.physicalPrice >= Number(minPrice);
                 const matchesMaxPrice = !maxPrice || book.physicalPrice <= Number(maxPrice);
 
@@ -226,6 +232,7 @@ export const useBookManagement = () => {
                     matchesStatus &&
                     matchesCategory &&
                     matchesPublisher &&
+                    matchesFormat &&
                     matchesMinPrice &&
                     matchesMaxPrice
                 );
@@ -258,6 +265,7 @@ export const useBookManagement = () => {
         statusFilter,
         categoryFilter,
         publisherFilter,
+        formatFilter,
         minPrice,
         maxPrice,
     ]);
@@ -270,7 +278,7 @@ export const useBookManagement = () => {
         setActiveTab(tab);
         setSearchText('');
         setStatusFilter('');
-        setCategoryFilter(''); setPublisherFilter(''); setMinPrice(''); setMaxPrice('');
+        setCategoryFilter(''); setPublisherFilter(''); setFormatFilter(''); setMinPrice(''); setMaxPrice('');
         setPage(1);
     };
 
@@ -413,11 +421,11 @@ export const useBookManagement = () => {
             return;
         }
 
-        const physicalPriceVal = Number(draft.physicalPrice || 0);
-        const eBookPriceVal = Number(draft.eBookPrice || 0);
-        const weeklyRentalPriceVal = Number(draft.weeklyRentalPrice || 0);
-        const monthlyRentalPriceVal = Number(draft.monthlyRentalPrice || 0);
-        const yearlyRentalPriceVal = Number(draft.yearlyRentalPrice || 0);
+        const physicalPriceVal = isPhysicalAvailable ? Number(draft.physicalPrice || 0) : 0;
+        const eBookPriceVal = isEBookAvailable ? Number(draft.eBookPrice || 0) : 0;
+        const weeklyRentalPriceVal = isRentalAvailable ? Number(draft.weeklyRentalPrice || 0) : 0;
+        const monthlyRentalPriceVal = isRentalAvailable ? Number(draft.monthlyRentalPrice || 0) : 0;
+        const yearlyRentalPriceVal = isRentalAvailable ? Number(draft.yearlyRentalPrice || 0) : 0;
 
         if (
             physicalPriceVal < 0 ||
@@ -559,6 +567,8 @@ export const useBookManagement = () => {
         return selectedIds.map((id) => categoryNameMap.get(id)).filter(Boolean).join(', ');
     }, [draft.categoryIds, categoryNameMap]);
 
+    const isPhysicalDisabled = draft.isPhysicalAvailable !== true;
+    const isEBookDisabled = draft.isEBookAvailable !== true;
     const isRentalDisabled = draft.isRentalAvailable !== true;
 
     return {
@@ -576,6 +586,7 @@ export const useBookManagement = () => {
         statusFilter,
         categoryFilter,
         publisherFilter,
+        formatFilter,
         minPrice,
         maxPrice,
         pageSize,
@@ -594,11 +605,14 @@ export const useBookManagement = () => {
         pageItems,
         filteredItems,
         selectedCategoriesText,
+        isPhysicalDisabled,
+        isEBookDisabled,
         isRentalDisabled,
         setSearchText,
         setStatusFilter,
         setCategoryFilter,
         setPublisherFilter,
+        setFormatFilter,
         setMinPrice,
         setMaxPrice,
         setPage,

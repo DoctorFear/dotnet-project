@@ -32,7 +32,7 @@ const formatCurrency = (value: number) => `${value.toLocaleString('vi-VN')} đ`;
 export const AdminBookManagement: React.FC = () => {
     const controller = useBookManagement();
     const ebookController = useEbookPublishing(controller.loadData);
-    const { categories, publishers, isLoading, error, activeTab, searchText, statusFilter, categoryFilter, publisherFilter, minPrice, maxPrice, pageSize, confirmState, toasts, categoryNameMap, publisherNameMap, stats, currentPage, pageItems, filteredItems, setSearchText, setStatusFilter, setCategoryFilter, setPublisherFilter, setMinPrice, setMaxPrice, setPage, setPageSize, setConfirmState, resetListState, openCreateModal, openEditModal, confirmDelete, removeToast } = controller;
+    const { categories, publishers, isLoading, error, activeTab, searchText, statusFilter, categoryFilter, publisherFilter, formatFilter, minPrice, maxPrice, pageSize, confirmState, toasts, categoryNameMap, publisherNameMap, stats, currentPage, pageItems, filteredItems, setSearchText, setStatusFilter, setCategoryFilter, setPublisherFilter, setFormatFilter, setMinPrice, setMaxPrice, setPage, setPageSize, setConfirmState, resetListState, openCreateModal, openEditModal, confirmDelete, removeToast } = controller;
 
     return (
         <>
@@ -112,6 +112,12 @@ export const AdminBookManagement: React.FC = () => {
                             {activeTab === 'books' && <>
                                 <select aria-label="Lọc thể loại" className={styles.filterSelect} value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setPage(1); }}><option value="">Tất cả thể loại</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
                                 <select aria-label="Lọc NXB" className={styles.filterSelect} value={publisherFilter} onChange={event => { setPublisherFilter(event.target.value); setPage(1); }}><option value="">Tất cả NXB</option>{publishers.map(publisher => <option key={publisher.id} value={publisher.id}>{publisher.name}</option>)}</select>
+                                <select aria-label="Lọc hình thức bán" className={styles.filterSelect} value={formatFilter} onChange={event => { setFormatFilter(event.target.value); setPage(1); }}>
+                                    <option value="">Tất cả hình thức</option>
+                                    <option value="physical">Sách giấy</option>
+                                    <option value="ebook">E-Book</option>
+                                    <option value="rental">Thuê đọc</option>
+                                </select>
                                 <input aria-label="Giá từ" placeholder="Giá từ" type="number" min="0" className={styles.priceFilter} value={minPrice} onChange={event => { setMinPrice(event.target.value); setPage(1); }} />
                                 <input aria-label="Giá đến" placeholder="Giá đến" type="number" min="0" className={styles.priceFilter} value={maxPrice} onChange={event => { setMaxPrice(event.target.value); setPage(1); }} />
                             </>}
@@ -169,31 +175,39 @@ export const AdminBookManagement: React.FC = () => {
                                         </div>
                                     </td>
                                     <td className={styles.priceCell}>
-                                        <div className={styles.cellTitle}>
-                                            <span>
-                                                Sách giấy:{' '}
+                                        <div className={styles.priceList}>
+                                            <div className={styles.priceItem}>
+                                                <span className={`${styles.formatTag} ${book.isPhysicalAvailable ? styles.formatTagPhysical : styles.formatTagOff}`}>
+                                                    Sách giấy
+                                                </span>
                                                 {book.isPhysicalAvailable ? (
-                                                    formatCurrency(book.physicalPrice)
+                                                    <strong className={styles.priceValue}>{formatCurrency(book.physicalPrice)}</strong>
                                                 ) : (
-                                                    <em style={{ color: '#94a3b8' }}>Không bán sách giấy</em>
+                                                    <span className={styles.priceMuted}>Không bán</span>
                                                 )}
-                                            </span>
-                                            <span>
-                                                E-book:{' '}
+                                            </div>
+                                            <div className={styles.priceItem}>
+                                                <span className={`${styles.formatTag} ${book.isEBookAvailable ? styles.formatTagEbook : styles.formatTagOff}`}>
+                                                    E-Book
+                                                </span>
                                                 {book.isEBookAvailable ? (
-                                                    formatCurrency(book.eBookPrice)
+                                                    <strong className={styles.priceValue}>{formatCurrency(book.eBookPrice)}</strong>
                                                 ) : (
-                                                    <em style={{ color: '#94a3b8' }}>Không bán Online</em>
+                                                    <span className={styles.priceMuted}>Không bán</span>
                                                 )}
-                                            </span>
-                                            <span>
-                                                Thuê (T/T/N):{' '}
+                                            </div>
+                                            <div className={styles.priceItem}>
+                                                <span className={`${styles.formatTag} ${book.isRentalAvailable ? styles.formatTagRental : styles.formatTagOff}`}>
+                                                    Thuê (T/T/N)
+                                                </span>
                                                 {book.isRentalAvailable ? (
-                                                    `${formatCurrency(book.weeklyRentalPrice)} / ${formatCurrency(book.monthlyRentalPrice || 0)} / ${formatCurrency(book.yearlyRentalPrice || 0)}`
+                                                    <strong className={styles.priceValue}>
+                                                        {`${formatCurrency(book.weeklyRentalPrice)} / ${formatCurrency(book.monthlyRentalPrice || 0)} / ${formatCurrency(book.yearlyRentalPrice || 0)}`}
+                                                    </strong>
                                                 ) : (
-                                                    <em style={{ color: '#94a3b8' }}>Không cho thuê</em>
+                                                    <span className={styles.priceMuted}>Không cho thuê</span>
                                                 )}
-                                            </span>
+                                            </div>
                                         </div>
                                     </td>
                                     <td>
