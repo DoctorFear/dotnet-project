@@ -216,9 +216,10 @@
 /* Double Spread Book (2 Pages) */
 .doubleSpread {
     display: flex;
+    flex-shrink: 0;
     width: 100%;
     max-width: 960px;
-    margin: auto;
+    margin: 0 auto;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
     border-radius: 8px;
     overflow: hidden;
@@ -249,7 +250,8 @@
 /* Single Page Stage */
 .singlePageStage {
     display: flex;
-    margin: auto;
+    flex-shrink: 0;
+    margin: 0 auto;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
     border-radius: 8px;
     overflow: hidden;
@@ -409,11 +411,12 @@
 /* Continuous Scroll Mode */
 .scrollContainer {
     display: flex;
+    flex-shrink: 0;
     flex-direction: column;
     gap: 24px;
     max-width: 680px;
     width: 100%;
-    margin: auto;
+    margin: 0 auto;
     transition: transform 0.2s ease;
 }
 .scrollPageCard {
