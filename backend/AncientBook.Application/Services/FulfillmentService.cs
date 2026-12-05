@@ -17,7 +17,8 @@ public class FulfillmentService : IFulfillmentService
     {
         query.PageNumber = Math.Max(1, query.PageNumber);
         query.PageSize = Math.Clamp(query.PageSize, 1, 100);
-        var orders = _db.Set<Order>().AsNoTracking().Where(o => o.Status == OrderStatus.Confirmed
+        var orders = _db.Set<Order>().AsNoTracking().Where(o =>
+            (o.Status == OrderStatus.Confirmed || o.Status == OrderStatus.Prepared)
             && o.OrderItems.Any(i => i.PurchaseType == PurchaseType.Physical));
         if (query.FromDate > query.ToDate) throw new InvalidOperationException("Khoảng ngày không hợp lệ.");
         if (query.FromDate.HasValue) orders = orders.Where(o => o.OrderDate >= query.FromDate.Value);
@@ -31,7 +32,10 @@ public class FulfillmentService : IFulfillmentService
                 || !hasOrderId && o.User != null && o.User.FullName.Contains(keyword));
         }
         var count = await orders.CountAsync();
-        var items = await orders.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id)
+        var items = await orders
+            .OrderBy(o => o.Status == OrderStatus.Confirmed ? 0 : 1)
+            .ThenByDescending(o => o.CreatedAt)
+            .ThenByDescending(o => o.Id)
             .Skip((query.PageNumber - 1) * query.PageSize).Take(query.PageSize)
             .Select(o => new FulfillmentPendingItem
             {

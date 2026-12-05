@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, CheckCircle, Image as ImageIcon, Video, CreditCard, Truck, FileText } from 'lucide-react';
+import { ArrowLeft, CheckCircle, XCircle, Image as ImageIcon, Video, CreditCard, Truck, FileText } from 'lucide-react';
 import { getRefundOrderStatusMeta, type RefundResponseDto } from '../../../types/refund';
 import styles from './AdminRefund.module.css';
 
@@ -8,9 +8,10 @@ interface Props {
     detail: RefundResponseDto;
     onBack: () => void;
     onApprove: (orderId: number) => void;
+    onReject: (orderId: number) => void;
 }
 
-export const AdminRefundDetail: React.FC<Props> = ({ detail, onBack, onApprove }) => {
+export const AdminRefundDetail: React.FC<Props> = ({ detail, onBack, onApprove, onReject }) => {
     const statusMeta = getRefundOrderStatusMeta(detail.orderStatus);
 
     return (
@@ -36,14 +37,25 @@ export const AdminRefundDetail: React.FC<Props> = ({ detail, onBack, onApprove }
                     </span>
 
                     {statusMeta.canApprove && (
-                        <button
-                            type="button"
-                            onClick={() => onApprove(detail.orderId)}
-                            className={styles.btnApproveLg}
-                        >
-                            <CheckCircle size={18} className={styles.iconMr} />
-                            Duyệt hoàn trả
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => onApprove(detail.orderId)}
+                                className={styles.btnApproveLg}
+                            >
+                                <CheckCircle size={18} className={styles.iconMr} />
+                                Duyệt hoàn trả
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onReject(detail.orderId)}
+                                className={styles.btnApproveLg}
+                                style={{ background: '#dc2626' }}
+                            >
+                                <XCircle size={18} className={styles.iconMr} />
+                                Không hoàn trả sản phẩm
+                            </button>
+                        </>
                     )}
                 </div>
             </div>

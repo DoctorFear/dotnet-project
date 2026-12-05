@@ -30,8 +30,9 @@ namespace AncientBook.Application.Services
         private readonly ILogger<CheckoutService> _logger;
         private readonly IWorkflowDbContext _workflow;
         private readonly IFPointService _loyalty;
+        private readonly ILibraryService _libraryService;
 
-        public CheckoutService(IBookRepository bookRepository, IInventoryRepository inventoryRepository, IOrderRepository orderRepository, IFPointRepository fpointRepository, IUserRepository userRepository, ICartRepository cartRepository, IHmacSha256Hasher hasher, HttpClient httpClient, ILogger<CheckoutService> logger, IWorkflowDbContext workflow, IFPointService loyalty)
+        public CheckoutService(IBookRepository bookRepository, IInventoryRepository inventoryRepository, IOrderRepository orderRepository, IFPointRepository fpointRepository, IUserRepository userRepository, ICartRepository cartRepository, IHmacSha256Hasher hasher, HttpClient httpClient, ILogger<CheckoutService> logger, IWorkflowDbContext workflow, IFPointService loyalty, ILibraryService libraryService)
         {
             _bookRepository = bookRepository;
             _inventoryRepository = inventoryRepository;
@@ -43,6 +44,7 @@ namespace AncientBook.Application.Services
             _logger = logger;
             _workflow = workflow;
             _loyalty = loyalty;
+            _libraryService = libraryService;
         }
 
         private static void EnsureOwnedPendingPayment(Order order, int requesterUserId)
@@ -140,6 +142,12 @@ namespace AncientBook.Application.Services
                             throw new InvalidOperationException($"Sách '{book.Title}' không hỗ trợ cho thuê online.");
                         }
 
+                        var access = await _libraryService.CheckBookAccessAsync(request.UserId, itemDto.BookId);
+                        if (access.HasAccess && string.Equals(access.AccessType, "owned", StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new InvalidOperationException($"Bạn đã sở hữu vĩnh viễn E-Book của sách '{book.Title}', không thể thuê thêm.");
+                        }
+
                         rentalStart = TimeZoneHelper.GetVietnamTime();
 
                         // Cộng thời hạn thuê từ hạn đọc còn lại.
@@ -183,6 +191,13 @@ namespace AncientBook.Application.Services
                         {
                             throw new InvalidOperationException($"Sách '{book.Title}' không hỗ trợ mua E-Book online.");
                         }
+
+                        var access = await _libraryService.CheckBookAccessAsync(request.UserId, itemDto.BookId);
+                        if (access.HasAccess && string.Equals(access.AccessType, "owned", StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new InvalidOperationException($"Bạn đã sở hữu vĩnh viễn E-Book của sách '{book.Title}', không thể mua lại.");
+                        }
+
                         unitPrice = book.EBookPrice;
                     }
                     subTotal += unitPrice * itemDto.Quantity;

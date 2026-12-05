@@ -14,19 +14,22 @@ const presetGroups: PresetOption[] = [
     {
         value: 1,
         title: 'Nhóm Văn học',
-        description: 'Tác phẩm văn học thuần văn bản (EPUB). Hỗ trợ Trợ lý AI và Giọng đọc số.',
+        // description: 'Tác phẩm văn học thuần văn bản (EPUB). Hỗ trợ Trợ lý AI và Giọng đọc số.',
+        description: '',
         badge: 'EPUB Chuẩn',
     },
     {
         value: 2,
         title: 'Nhóm Học thuật',
-        description: 'Giáo trình, tài liệu chuyên ngành, công thức (PDF). Tập trung Trợ lý AI tra cứu thuật ngữ; không áp dụng Giọng đọc số.',
+        // description: 'Giáo trình, tài liệu chuyên ngành, công thức (PDF). Tập trung Trợ lý AI tra cứu thuật ngữ; không áp dụng Giọng đọc số.',
+        description: '',
         badge: 'PDF Văn bản',
     },
     {
         value: 3,
         title: 'Nhóm Thị giác',
-        description: 'Tư liệu cổ, bản scan nguyên gốc, sách tranh (Scan/Ảnh). Đọc nguyên bản, ngắt toàn bộ AI & Giọng đọc.',
+        // description: 'Tư liệu cổ, bản scan nguyên gốc, sách tranh (Scan/Ảnh). Đọc nguyên bản, ngắt toàn bộ AI & Giọng đọc.',
+        description: '',
         badge: 'Bản Scan / Tranh ảnh',
     },
 ];

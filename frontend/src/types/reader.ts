@@ -20,4 +20,5 @@ export interface ReaderEditionDto {
     ttsEnabled: boolean;
     chatEnabled: boolean;
     presetType?: number;
+    format?: 'Pdf' | 'Epub';
 }

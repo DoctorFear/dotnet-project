@@ -221,6 +221,7 @@ public class ChatService : IChatService
 
         session.StaffId = staffId;
         session.Status = ChatSessionStatus.Active;
+        session.RowVersion = Guid.NewGuid().ToByteArray();
 
         var acceptEvent = new ChatSessionEvent
         {
@@ -392,6 +393,7 @@ public class ChatService : IChatService
 
         session.Status = ChatSessionStatus.Closed;
         session.ClosedAt = DateTime.UtcNow;
+        session.RowVersion = Guid.NewGuid().ToByteArray();
 
         var closeEvent = new ChatSessionEvent
         {

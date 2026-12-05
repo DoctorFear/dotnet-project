@@ -18,7 +18,7 @@ public class ChatSession : BaseEntity
     public DateTime? ClosedAt { get; set; }
 
     // Token chống xung đột đồng thời (Concurrency Token - E1 UC24)
-    public byte[] RowVersion { get; set; } = null!;
+    public byte[] RowVersion { get; set; } = Guid.NewGuid().ToByteArray();
 
     public virtual ICollection<ChatMessage> Messages { get; set; } = new List<ChatMessage>();
     public virtual ICollection<ChatSessionEvent> Events { get; set; } = new List<ChatSessionEvent>();

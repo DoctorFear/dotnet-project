@@ -326,8 +326,39 @@ namespace AncientBook.Application.Services
                 $"Yêu cầu hoàn trả đơn #{orderId} đã được duyệt. Shipper sẽ được điều phối đến thu hồi sách.",
                 orderId, order.UserId);
             await _workflow.SaveChangesAsync();
+            await _loyalty.ReconcileOrderPointsAsync(orderId);
             await tx.CommitAsync();
             _logger.LogInformation("Nhân viên {Actor} đã duyệt hoàn trả đơn #{OrderId}; chờ thu hồi.", adminUser, orderId);
+            return true;
+        }
+
+        public async Task<bool> RejectReturnOrderAsync(int orderId, string adminUser, string? reason = null)
+        {
+            await using var tx = await _workflow.BeginWorkflowTransactionAsync();
+            await _workflow.LockOrderAsync(orderId);
+            var order = await _workflow.Set<Order>().FirstOrDefaultAsync(o => o.Id == orderId)
+                ?? throw new KeyNotFoundException($"Không tìm thấy đơn hàng với ID: {orderId}");
+            if (order.Status != OrderStatus.ReturnRequested)
+                throw new InvalidOperationException("Đơn hàng này không nằm trong trạng thái chờ duyệt hoàn trả.");
+
+            var previousStatus = order.Status;
+            order.Status = OrderStatus.Completed;
+            order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
+            order.UpdatedBy = adminUser;
+            var note = string.IsNullOrWhiteSpace(reason)
+                ? "Từ chối yêu cầu hoàn trả (không hoàn trả sản phẩm)."
+                : reason.Trim();
+            WorkflowSupport.StatusHistory(_workflow, order, previousStatus, adminUser, note);
+            var actorId = int.TryParse(adminUser, out var parsedActorId) ? parsedActorId : (int?)null;
+            WorkflowSupport.Audit(_workflow, "ReturnRejected", "Order", orderId,
+                new { Status = previousStatus }, new { order.Status }, actorId, note);
+            WorkflowSupport.Notify(_workflow,
+                $"Yêu cầu hoàn trả đơn #{orderId} không được chấp thuận ({note}).",
+                orderId, order.UserId);
+            await _workflow.SaveChangesAsync();
+            await _loyalty.ReconcileOrderPointsAsync(orderId);
+            await tx.CommitAsync();
+            _logger.LogInformation("Nhân viên {Actor} đã từ chối hoàn trả đơn #{OrderId}.", adminUser, orderId);
             return true;
         }
         

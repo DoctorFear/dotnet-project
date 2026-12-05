@@ -39,7 +39,7 @@ public class CustomerChatController : ControllerBase
 
     private int GetCurrentCustomerId()
     {
-        var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var idClaim = User.FindFirst("UserId")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         return int.TryParse(idClaim, out var id) ? id : 0;
     }
 

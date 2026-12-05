@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { Volume2, Play, Square, Loader2, ChevronDown, ChevronUp, Music, CheckCircle2, XCircle } from 'lucide-react';
-import type { PageTtsSegment } from '../../../types/ebookPublishing';
+import React from 'react';
+import { Volume2, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import styles from './EbookPublishingModal.module.css';
 
 interface Props {
@@ -10,13 +9,7 @@ interface Props {
     isGeneratingTts: boolean;
     editionId: number | null;
     unit: string;
-    previewSegments: PageTtsSegment[];
-    previewPage: number;
-    isLoadingSegments: boolean;
-    playingAudioUrl: string | null;
     onGenerateAudio: () => void;
-    onLoadPreviewSegments: (page: number) => void;
-    onPlayAudio: (url: string) => void;
 }
 
 export const EbookVoiceTtsSection: React.FC<Props> = ({
@@ -26,16 +19,8 @@ export const EbookVoiceTtsSection: React.FC<Props> = ({
     isGeneratingTts,
     editionId,
     unit,
-    previewSegments,
-    previewPage,
-    isLoadingSegments,
-    playingAudioUrl,
     onGenerateAudio,
-    onLoadPreviewSegments,
-    onPlayAudio,
 }) => {
-    const [isPreviewOpen, setIsPreviewOpen] = useState<boolean>(false);
-    const [selectedPageInput, setSelectedPageInput] = useState<string>(previewPage.toString());
 
     return (
         <section className={styles.section} aria-labelledby="ebook-tts-step">
@@ -117,97 +102,6 @@ export const EbookVoiceTtsSection: React.FC<Props> = ({
                 </div>
             )}
 
-            {/* Khung nghe thử nghiệm thu âm thanh đã sinh cho Staff */}
-            {editionId && !isScan && (
-                <div className={styles.testerContainer}>
-                    <button
-                        type="button"
-                        className={styles.testerToggleBtn}
-                        onClick={() => setIsPreviewOpen(!isPreviewOpen)}
-                    >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <Music size={14} color="#047857" />
-                            <strong>Nghe thử & Nghiệm thu đoạn âm thanh (Audio Preview)</strong>
-                        </span>
-                        {isPreviewOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                    </button>
-
-                    {isPreviewOpen && (
-                        <div className={styles.testerBody}>
-                            <div className={styles.testerInputRow}>
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
-                                    Chọn {unit} để nghe thử:
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        style={{ width: '70px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                                        value={selectedPageInput}
-                                        onChange={e => setSelectedPageInput(e.target.value)}
-                                    />
-                                </label>
-                                <button
-                                    type="button"
-                                    className={styles.secondaryButton}
-                                    style={{ padding: '5px 12px', fontSize: '12px' }}
-                                    onClick={() => onLoadPreviewSegments(Number(selectedPageInput) || 1)}
-                                    disabled={isLoadingSegments || isBusy}
-                                >
-                                    {isLoadingSegments ? <Loader2 size={13} className={styles.spinner} /> : 'Tải đoạn đọc'}
-                                </button>
-                            </div>
-
-                            {previewSegments.length > 0 ? (
-                                <div className={styles.segmentList}>
-                                    {previewSegments.map(seg => (
-                                        <div key={seg.segmentIndex} className={styles.segmentCard}>
-                                            <div className={styles.segmentText}>
-                                                <small style={{ color: '#64748b' }}>Đoạn #{seg.segmentIndex + 1}:</small>
-                                                <p style={{ margin: '2px 0 0 0', fontSize: '12px' }}>{seg.textContent}</p>
-                                            </div>
-                                            <div className={styles.segmentAudios}>
-                                                {seg.audioUrlFemale && (
-                                                    <button
-                                                        type="button"
-                                                        className={styles.audioPlayBtn}
-                                                        onClick={() => onPlayAudio(seg.audioUrlFemale)}
-                                                        title="Nghe giọng Nữ"
-                                                    >
-                                                        {playingAudioUrl === seg.audioUrlFemale ? (
-                                                            <Square size={11} fill="#047857" />
-                                                        ) : (
-                                                            <Play size={11} fill="#047857" />
-                                                        )}
-                                                        <span>Nữ</span>
-                                                    </button>
-                                                )}
-                                                {seg.audioUrlMale && (
-                                                    <button
-                                                        type="button"
-                                                        className={styles.audioPlayBtn}
-                                                        onClick={() => onPlayAudio(seg.audioUrlMale)}
-                                                        title="Nghe giọng Nam"
-                                                    >
-                                                        {playingAudioUrl === seg.audioUrlMale ? (
-                                                            <Square size={11} fill="#1e40af" />
-                                                        ) : (
-                                                            <Play size={11} fill="#1e40af" />
-                                                        )}
-                                                        <span>Nam</span>
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : (
-                                <p className={styles.mutedNotice}>
-                                    {unit === 'chương' ? 'Chương' : 'Trang'} này chưa có đoạn âm thanh nào được sinh. Vui lòng bấm “Tạo giọng đọc AI” ở trên để sinh dữ liệu.
-                                </p>
-                            )}
-                        </div>
-                    )}
-                </div>
-            )}
         </section>
     );
 };

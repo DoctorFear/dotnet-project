@@ -16,6 +16,7 @@ export const useRefundManagement = () => {
     const [selectedRefundDetail, setSelectedRefundDetail] = useState<RefundResponseDto | null>(null);
 
     const [confirmOrderId, setConfirmOrderId] = useState<number | null>(null);
+    const [confirmMode, setConfirmMode] = useState<'approve' | 'reject'>('approve');
     const [isApproving, setIsApproving] = useState(false);
     
     const [toasts, setToasts] = useState<{ id: string; message: string; type: 'success' | 'error' }[]>([]);
@@ -74,6 +75,12 @@ export const useRefundManagement = () => {
     };
 
     const openApproveModal = (orderId: number) => {
+        setConfirmMode('approve');
+        setConfirmOrderId(orderId);
+    };
+
+    const openRejectModal = (orderId: number) => {
+        setConfirmMode('reject');
         setConfirmOrderId(orderId);
     };
 
@@ -88,8 +95,16 @@ export const useRefundManagement = () => {
         const targetOrderId = confirmOrderId;
         setIsApproving(true);
         try {
-            const res = await refundService.approveRefund(targetOrderId);
-            notify(res.message || `Đã duyệt hoàn trả thành công đơn #${targetOrderId}.`, 'success');
+            const res = confirmMode === 'reject'
+                ? await refundService.rejectRefund(targetOrderId)
+                : await refundService.approveRefund(targetOrderId);
+            notify(
+                res.message ||
+                    (confirmMode === 'reject'
+                        ? `Đã từ chối hoàn trả đơn #${targetOrderId}.`
+                        : `Đã duyệt hoàn trả thành công đơn #${targetOrderId}.`),
+                'success'
+            );
             setConfirmOrderId(null);
 
             if (selectedOrderId) {
@@ -98,7 +113,7 @@ export const useRefundManagement = () => {
                 await fetchRefunds();
             }
         } catch (err: any) {
-            notify(err.message || 'Lỗi khi duyệt hoàn trả.', 'error');
+            notify(err.message || 'Lỗi khi xử lý yêu cầu hoàn trả.', 'error');
         } finally {
             setIsApproving(false);
         }
@@ -115,6 +130,7 @@ export const useRefundManagement = () => {
         selectedOrderId,
         selectedRefundDetail,
         confirmOrderId,
+        confirmMode,
         isApproving,
         toasts,
         setPage,
@@ -123,6 +139,7 @@ export const useRefundManagement = () => {
         viewRefundDetail,
         backToList,
         openApproveModal,
+        openRejectModal,
         closeApproveModal,
         confirmApproveRefund,
         removeToast,

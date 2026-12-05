@@ -468,7 +468,7 @@ export const useBookManagement = () => {
             isPhysicalAvailable,
             physicalPrice: physicalPriceVal,
             isEBookAvailable,
-            eBookPrice: eBookPriceVal,
+            eBookPrice: isEBookAvailable ? eBookPriceVal : 0,
             isRentalAvailable,
             weeklyRentalPrice: weeklyRentalPriceVal,
             monthlyRentalPrice: monthlyRentalPriceVal,

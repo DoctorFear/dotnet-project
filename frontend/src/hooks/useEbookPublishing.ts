@@ -124,17 +124,6 @@ export const useEbookPublishing = (onChanged?: () => void) => {
                     totalEmbeddings: ed.totalEmbeddings,
                     savedAt: ed.updatedAt || ed.createdAt,
                 });
-
-                // Nếu đã có TTS, tự động lấy thử các đoạn của trang 1
-                if (ed.isTtsEnabled) {
-                    try {
-                        const segments = await ebookPublishingService.getPageSegments(ed.id, 1);
-                        setPreviewSegments(segments);
-                        setPreviewPage(1);
-                    } catch {
-                        // ignore preview error
-                    }
-                }
             } else {
                 setDraft(createEmptyDraft());
             }

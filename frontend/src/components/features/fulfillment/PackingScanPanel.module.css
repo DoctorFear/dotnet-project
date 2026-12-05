@@ -47,13 +47,12 @@
 }
 
 .identity > strong {
-    overflow: hidden;
     color: #172033;
-    font-family: Georgia, 'Times New Roman', serif;
+    font-family: inherit;
     font-size: 14px;
-    line-height: 1.35;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-weight: 700;
+    line-height: 1.4;
+    word-break: break-word;
 }
 
 .identity > span {

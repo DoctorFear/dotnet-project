@@ -154,6 +154,37 @@ namespace AncientBook.API.Controllers
             }
         }
 
+        [HttpPut("{id}/reject-refund")]
+        [Authorize(Roles = "Admin,Staff")]
+        public async Task<IActionResult> RejectReturnOrderAsync(int id)
+        {
+            try
+            {
+                string adminName = User.FindFirst("UserId")?.Value
+                    ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                    ?? User.Identity?.Name ?? "SystemAdmin";
+
+                var result = await _orderService.RejectReturnOrderAsync(id, adminName);
+                if (result)
+                {
+                    return Ok(new { message = $"Đã từ chối hoàn trả (không hoàn trả sản phẩm) cho đơn hàng #{id}." });
+                }
+                return BadRequest(new { message = "Không thể từ chối yêu cầu hoàn trả đơn hàng này." });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Đã xảy ra lỗi hệ thống.", details = ex.Message });
+            }
+        }
+
         // Lấy danh sách đơn hàng theo điều kiện.
         [HttpGet]
         [Authorize(Roles = "Member,Staff")]

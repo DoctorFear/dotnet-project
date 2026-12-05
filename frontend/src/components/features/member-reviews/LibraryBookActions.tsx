@@ -2,7 +2,6 @@ import styles from './LibraryBookActions.module.css';
 
 interface LibraryBookActionsProps {
     isExpired: boolean;
-    isRented: boolean;
     onRead: () => void;
     onRenew: () => void;
     onReview: () => void;
@@ -10,7 +9,6 @@ interface LibraryBookActionsProps {
 
 export function LibraryBookActions({
     isExpired,
-    isRented,
     onRead,
     onRenew,
     onReview,
@@ -26,11 +24,9 @@ export function LibraryBookActions({
                     Gia Hạn Gói Thuê
                 </button>
             )}
-            {isRented && (
-                <button type="button" className={styles.review} onClick={onReview}>
-                    Đánh giá sản phẩm
-                </button>
-            )}
+            <button type="button" className={styles.review} onClick={onReview}>
+                Đánh giá sản phẩm
+            </button>
         </div>
     );
 }

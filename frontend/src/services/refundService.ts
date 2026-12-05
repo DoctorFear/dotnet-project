@@ -42,5 +42,11 @@ export const refundService = {
         return requestApi<{ message: string }>(`/Order/${orderId}/approve-refund`, {
             method: 'PUT'
         });
+    },
+
+    rejectRefund: async (orderId: number) => {
+        return requestApi<{ message: string }>(`/Order/${orderId}/reject-refund`, {
+            method: 'PUT'
+        });
     }
 };

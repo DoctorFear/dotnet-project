@@ -1,6 +1,7 @@
 import { CheckCircle2, PackageCheck, Printer, Truck } from 'lucide-react';
 import type { PackingDetail } from '../../../types/workflow';
 import { workflowDateTime, workflowMoney } from '../../../utils/workflowPresentation';
+import { printShippingLabel } from './fulfillmentPrint';
 import styles from './PackingWaybill.module.css';
 
 interface PackingWaybillProps {
@@ -18,7 +19,7 @@ export default function PackingWaybill({ detail }: PackingWaybillProps) {
                     <strong>Đóng gói đã được ghi nhận</strong>
                     <small>Phiếu giao hàng {detail.waybillCode} đã sẵn sàng để in.</small>
                 </span>
-                <button type="button" onClick={() => window.print()}>
+                <button type="button" onClick={() => printShippingLabel(detail)}>
                     <Printer size={15} /> In phiếu giao hàng
                 </button>
             </div>

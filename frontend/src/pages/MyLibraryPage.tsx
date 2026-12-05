@@ -381,7 +381,6 @@ export const MyLibraryPage: React.FC = () => {
 
                                                 <LibraryBookActions
                                                     isExpired={Boolean(book.isExpired)}
-                                                    isRented={book.type === 'rented'}
                                                     onRead={() => void handleReadBook(book)}
                                                     onRenew={() => setRenewBook(book)}
                                                     onReview={() =>

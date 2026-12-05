@@ -7,6 +7,7 @@ import PackingConfirmationDialog from './PackingConfirmationDialog';
 import PackingOrderSummary from './PackingOrderSummary';
 import PackingScanPanel from './PackingScanPanel';
 import PackingWaybill from './PackingWaybill';
+import { printPackingSlip } from './fulfillmentPrint';
 import { workflowDateTime } from '../../../utils/workflowPresentation';
 import common from '../workflow/Workflow.module.css';
 import styles from './Fulfillment.module.css';
@@ -207,7 +208,7 @@ export default function PackingDetailModal({
             <div className={common.dialogFooter}>
                 <button type="button" className={common.secondary} onClick={close} disabled={packing.busy}>Đóng</button>
                 {detail && prepared && (
-                    <button type="button" className={common.primary} onClick={() => window.print()}>
+                    <button type="button" className={common.primary} onClick={() => printPackingSlip(detail)}>
                         <Printer size={15} /> In phiếu đóng gói / vận đơn
                     </button>
                 )}

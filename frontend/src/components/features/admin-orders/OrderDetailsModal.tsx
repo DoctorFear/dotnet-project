@@ -180,8 +180,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                             </span>
                                         )}
                                         {(order.pointStatus === 'Pending' || (!order.pointStatus && !order.receiptConfirmedAt)) &&
-                                            order.pointStatus !== 'Available' &&
-                                            order.pointStatus !== 'Cancelled' &&
                                             (order.rewardPoints ?? 0) > 0 && (
                                                 <button
                                                     type="button"
@@ -286,7 +284,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                             <thead>
                                 <tr>
                                     <th>Sách</th>
-                                    <th>Hình thức</th>
+                                    <th style={{ minWidth: '145px', whiteSpace: 'nowrap' }}>Hình thức</th>
                                     <th>SL</th>
                                     <th>Đơn giá</th>
                                 </tr>
@@ -317,7 +315,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                                     </a>
                                                 </div>
                                             </td>
-                                            <td>
+                                            <td style={{ minWidth: '145px' }}>
                                                 <span
                                                     style={{
                                                         display: 'inline-block',
@@ -325,13 +323,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                                         borderRadius: '999px',
                                                         fontSize: '12px',
                                                         fontWeight: 600,
+                                                        whiteSpace: 'nowrap',
                                                         backgroundColor: formatInfo.bg,
                                                         color: formatInfo.color,
                                                     }}
                                                 >
                                                     {formatInfo.label}
                                                 </span>
-                                                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                                                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', whiteSpace: 'nowrap' }}>
                                                     {formatInfo.detail}
                                                 </div>
                                             </td>

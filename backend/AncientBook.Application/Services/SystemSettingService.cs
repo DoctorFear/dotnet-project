@@ -131,6 +131,20 @@ namespace AncientBook.Application.Services
                 { "MEMBER_UPGRADE_SPENDING_GOLD", (dto.MemberUpgradeSpendingGold.ToString(CultureInfo.InvariantCulture), "DECIMAL") }
             };
 
+            var defaultDto = new SystemSettingsDto();
+            var defaultValues = new Dictionary<string, string>
+            {
+                { "LOW_STOCK_THRESHOLD", defaultDto.LowStockThreshold.ToString(CultureInfo.InvariantCulture) },
+                { "POINT_RATE_BRONZE", defaultDto.PointRateBronze.ToString(CultureInfo.InvariantCulture) },
+                { "POINT_RATE_SILVER", defaultDto.PointRateSilver.ToString(CultureInfo.InvariantCulture) },
+                { "POINT_RATE_GOLD", defaultDto.PointRateGold.ToString(CultureInfo.InvariantCulture) },
+                { "MAX_POINTS_PER_ORDER", defaultDto.MaxPointsPerOrder.ToString(CultureInfo.InvariantCulture) },
+                { "MAX_RETURN_DAYS", defaultDto.MaxReturnDays.ToString(CultureInfo.InvariantCulture) },
+                { "MEMBER_UPGRADE_SPENDING_BRONZE", defaultDto.MemberUpgradeSpendingBronze.ToString(CultureInfo.InvariantCulture) },
+                { "MEMBER_UPGRADE_SPENDING_SILVER", defaultDto.MemberUpgradeSpendingSilver.ToString(CultureInfo.InvariantCulture) },
+                { "MEMBER_UPGRADE_SPENDING_GOLD", defaultDto.MemberUpgradeSpendingGold.ToString(CultureInfo.InvariantCulture) }
+            };
+
             await using var transaction = _workflow.Database.CurrentTransaction == null
                 ? await _workflow.Database.BeginTransactionAsync()
                 : null;
@@ -142,7 +156,9 @@ namespace AncientBook.Application.Services
                 var setting = await _systemSettingRepository.GetByKeyAsync(item.Key);
                 if (setting == null)
                 {
-                    if (item.Key == "LOW_STOCK_THRESHOLD") lowStockThresholdChanged = true;
+                    var defaultVal = defaultValues[item.Key];
+                    var isChangedFromDefault = item.Value.Value != defaultVal;
+                    if (item.Key == "LOW_STOCK_THRESHOLD" && isChangedFromDefault) lowStockThresholdChanged = true;
                     setting = new SystemSetting
                     {
                         SettingKey = item.Key,
@@ -151,15 +167,19 @@ namespace AncientBook.Application.Services
                         CreatedBy = currentUserId.ToString()
                     };
                     _systemSettingRepository.Add(setting);
-                    await _auditLogs.LogAsync(
-                        "Tạo cài đặt hệ thống",
-                        "SystemSettings",
-                        "SystemSetting",
-                        item.Key,
-                        newValues: JsonSerializer.Serialize(new { SettingValue = item.Value.Value }),
-                        details: $"Giá trị mới: {item.Value.Value}",
-                        userId: currentUserId,
-                        ipAddress: ipAddress);
+                    if (isChangedFromDefault)
+                    {
+                        await _auditLogs.LogAsync(
+                            auditAction,
+                            "SystemSettings",
+                            "SystemSetting",
+                            item.Key,
+                            oldValues: JsonSerializer.Serialize(new { SettingValue = defaultVal }),
+                            newValues: JsonSerializer.Serialize(new { SettingValue = item.Value.Value }),
+                            details: $"Giá trị cũ: {defaultVal}; Giá trị mới: {item.Value.Value}",
+                            userId: currentUserId,
+                            ipAddress: ipAddress);
+                    }
                 }
                 else
                 {

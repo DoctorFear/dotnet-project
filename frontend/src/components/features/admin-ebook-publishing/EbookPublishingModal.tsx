@@ -39,13 +39,6 @@ export const EbookPublishingModal: React.FC<Props> = ({ controller }) => {
         generateFileFromChapters,
         publish,
         generateAudio,
-        // TTS audio preview
-        previewSegments,
-        previewPage,
-        isLoadingSegments,
-        playingAudioUrl,
-        loadPreviewSegments,
-        playAudio,
         // Copilot testing
         copilotQuestion,
         setCopilotQuestion,
@@ -57,11 +50,15 @@ export const EbookPublishingModal: React.FC<Props> = ({ controller }) => {
     useEffect(() => {
         const element = dialogRef.current;
         const previousOverflow = document.body.style.overflow;
-        element?.showModal();
+        if (element && !element.open) {
+            element.showModal();
+        }
         document.body.style.overflow = 'hidden';
 
         return () => {
-            element?.close();
+            if (element?.open) {
+                element.close();
+            }
             document.body.style.overflow = previousOverflow;
         };
     }, []);
@@ -153,7 +150,7 @@ export const EbookPublishingModal: React.FC<Props> = ({ controller }) => {
                     onTestCopilot={testCopilot}
                 />
 
-                {/* 4. Phân hệ E-Book Voice: Giọng đọc số (Cấu hình mặc định theo phân loại) & Khay nghe thử */}
+                {/* 4. Phân hệ E-Book Voice: Giọng đọc số (Cấu hình mặc định theo phân loại) */}
                 <EbookVoiceTtsSection
                     ttsEnabled={draft.ttsEnabled}
                     isScan={isScan}
@@ -161,13 +158,7 @@ export const EbookPublishingModal: React.FC<Props> = ({ controller }) => {
                     isGeneratingTts={isGeneratingTts}
                     editionId={draft.editionId}
                     unit={unit}
-                    previewSegments={previewSegments}
-                    previewPage={previewPage}
-                    isLoadingSegments={isLoadingSegments}
-                    playingAudioUrl={playingAudioUrl}
                     onGenerateAudio={generateAudio}
-                    onLoadPreviewSegments={loadPreviewSegments}
-                    onPlayAudio={playAudio}
                 />
 
                 {/* Thông báo lỗi & kết quả */}

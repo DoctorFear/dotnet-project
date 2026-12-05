@@ -197,6 +197,14 @@ namespace AncientBook.Application.Services
                         .Select(i => new ReviewEligibleBookDto { BookId = i.BookId, Title = i.Book!.Title,
                             CoverImg = i.Book.CoverImg, PurchaseType = i.PurchaseType }).ToList()
                 }).ToListAsync();
+            // Loại bỏ sách trùng lặp trong cùng một đơn hàng (ví dụ: mua sách giấy được tặng kèm e-book)
+            foreach (var item in items)
+            {
+                item.Books = item.Books
+                    .GroupBy(b => b.BookId)
+                    .Select(g => g.OrderBy(b => b.PurchaseType).First())
+                    .ToList();
+            }
             return new(items, count, pageNumber, pageSize);
         }
 
