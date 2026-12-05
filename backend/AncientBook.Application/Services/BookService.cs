@@ -76,6 +76,31 @@ namespace AncientBook.Application.Services
                 query = query.Where(b => b.PublisherId.HasValue && filter.PublisherIds.Contains(b.PublisherId.Value));
             }
 
+            // Lọc theo hình thức bán khả dụng thật sự
+            if (filter.Formats != null && filter.Formats.Any())
+            {
+                var formats = filter.Formats
+                    .Where(f => !string.IsNullOrWhiteSpace(f))
+                    .Select(f => f.Trim().ToLowerInvariant())
+                    .ToHashSet();
+
+                bool wantPhysical = formats.Contains("physical");
+                bool wantEbook = formats.Contains("ebook");
+                bool wantRental = formats.Contains("rental");
+
+                if (wantPhysical || wantEbook || wantRental)
+                {
+                    query = query.Where(b =>
+                        b.Status == BookStatus.Selling && (
+                            (wantPhysical && b.IsPhysicalAvailable && b.StockCount > 0) ||
+                            (wantEbook && b.IsEBookAvailable && b.EbookEditions.Any(e => e.Status == EditionPublishStatus.Published)) ||
+                            (wantRental && b.IsRentalAvailable
+                                && (b.WeeklyRentalPrice > 0 || b.MonthlyRentalPrice > 0 || b.YearlyRentalPrice > 0)
+                                && b.EbookEditions.Any(e => e.Status == EditionPublishStatus.Published))
+                        ));
+                }
+            }
+
             if (filter.PublicationYear.HasValue) query = query.Where(b => b.PublicationYear == filter.PublicationYear.Value);
             if (filter.MinRating.HasValue) query = query.Where(b => b.Rating >= filter.MinRating.Value);
             if (filter.MaxRatingExclusive.HasValue) query = query.Where(b => b.Rating < filter.MaxRatingExclusive.Value);

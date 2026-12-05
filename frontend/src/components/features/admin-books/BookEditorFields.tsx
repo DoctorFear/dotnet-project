@@ -14,6 +14,8 @@ export default function BookEditorFields({ controller }: { controller: ReturnTyp
         isCategoryDropdownOpen,
         categoryDropdownRef,
         selectedCategoriesText,
+        isPhysicalDisabled,
+        isEBookDisabled,
         isRentalDisabled,
         setIsCategoryDropdownOpen,
         updateDraft,
@@ -181,28 +183,32 @@ export default function BookEditorFields({ controller }: { controller: ReturnTyp
                                     </div>
 
                                     <div className={styles.formGroup}>
-                                        <label htmlFor="physicalPrice">Giá bán sách giấy (VNĐ)</label>
+                                        <label htmlFor="physicalPrice" className={isPhysicalDisabled ? styles.lockedLabel : ''}>
+                                            Giá bán sách giấy (VNĐ) {isPhysicalDisabled && <Ban size={12} color="#94a3b8" />}
+                                        </label>
                                         <input
                                             id="physicalPrice"
                                             type="number"
-                                            className={styles.formControl}
-                                            value={(draft.physicalPrice as number) || 0}
+                                            disabled={isPhysicalDisabled}
+                                            className={`${styles.formControl} ${isPhysicalDisabled ? styles.disabledInput : ''}`}
+                                            value={isPhysicalDisabled ? 0 : (draft.physicalPrice as number) || 0}
                                             onChange={(e) => updateDraft('physicalPrice', Number(e.target.value))}
                                         />
                                     </div>
 
-                                    {draft.isEBookAvailable === true && (
-                                        <div className={styles.formGroup}>
-                                            <label htmlFor="eBookPrice">Giá bán E-book (VNĐ)</label>
-                                            <input
-                                                id="eBookPrice"
-                                                type="number"
-                                                className={styles.formControl}
-                                                value={(draft.eBookPrice as number) || 0}
-                                                onChange={(e) => updateDraft('eBookPrice', Number(e.target.value))}
-                                            />
-                                        </div>
-                                    )}
+                                    <div className={styles.formGroup}>
+                                        <label htmlFor="eBookPrice" className={isEBookDisabled ? styles.lockedLabel : ''}>
+                                            Giá bán E-book (VNĐ) {isEBookDisabled && <Ban size={12} color="#94a3b8" />}
+                                        </label>
+                                        <input
+                                            id="eBookPrice"
+                                            type="number"
+                                            disabled={isEBookDisabled}
+                                            className={`${styles.formControl} ${isEBookDisabled ? styles.disabledInput : ''}`}
+                                            value={isEBookDisabled ? 0 : (draft.eBookPrice as number) || 0}
+                                            onChange={(e) => updateDraft('eBookPrice', Number(e.target.value))}
+                                        />
+                                    </div>
 
                                     <div className={styles.formGroup}>
                                         <label htmlFor="weeklyRentalPrice" className={isRentalDisabled ? styles.lockedLabel : ''}>

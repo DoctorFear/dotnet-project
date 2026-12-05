@@ -9,6 +9,7 @@ namespace AncientBook.Application.DTOs
         public string? Author { get; set; }
         public List<int>? CategoryIds { get; set; }
         public List<int>? PublisherIds { get; set; }
+        public List<string>? Formats { get; set; }
         public decimal? MinPrice { get; set; }
         public decimal? MaxPrice { get; set; }
         public int? PublicationYear { get; set; }
