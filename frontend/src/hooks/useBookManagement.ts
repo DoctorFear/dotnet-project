@@ -141,8 +141,7 @@ export const useBookManagement = () => {
     const [categoryFilter, setCategoryFilter] = useState('');
     const [publisherFilter, setPublisherFilter] = useState('');
     const [formatFilter, setFormatFilter] = useState('');
-    const [minPrice, setMinPrice] = useState('');
-    const [maxPrice, setMaxPrice] = useState('');
+    const [sortBy, setSortBy] = useState('newest');
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(5);
     const [modalKind, setModalKind] = useState<AdminBookTab | null>(null);
@@ -194,10 +193,21 @@ export const useBookManagement = () => {
         };
     }, [books]);
 
+    // Tính giá đại diện của đầu sách để sắp xếp đồng bộ cho cả sách giấy, E-Book và thuê đọc
+    const getBookSortPrice = (book: AdminBookData): number => {
+        if (book.isPhysicalAvailable && book.physicalPrice > 0) return book.physicalPrice;
+        if (book.isEBookAvailable && book.eBookPrice > 0) return book.eBookPrice;
+        if (book.isRentalAvailable) {
+            const prices = [book.weeklyRentalPrice, book.monthlyRentalPrice, book.yearlyRentalPrice].filter((p) => p > 0);
+            if (prices.length > 0) return Math.min(...prices);
+        }
+        return book.physicalPrice || book.eBookPrice || 0;
+    };
+
     // Lọc dữ liệu không phân biệt dấu tiếng Việt theo từng Tab
     const filteredItems = useMemo(() => {
         if (activeTab === 'books') {
-            return books.filter((book) => {
+            const matchedBooks = books.filter((book) => {
                 const publisherName =
                     (book.publisherId === null
                         ? book.publisher
@@ -224,18 +234,23 @@ export const useBookManagement = () => {
                     (formatFilter === 'physical' && book.isPhysicalAvailable) ||
                     (formatFilter === 'ebook' && book.isEBookAvailable) ||
                     (formatFilter === 'rental' && book.isRentalAvailable);
-                const matchesMinPrice = !minPrice || book.physicalPrice >= Number(minPrice);
-                const matchesMaxPrice = !maxPrice || book.physicalPrice <= Number(maxPrice);
 
                 return (
                     matchesText &&
                     matchesStatus &&
                     matchesCategory &&
                     matchesPublisher &&
-                    matchesFormat &&
-                    matchesMinPrice &&
-                    matchesMaxPrice
+                    matchesFormat
                 );
+            });
+
+            return [...matchedBooks].sort((a, b) => {
+                if (sortBy === 'oldest') return a.id - b.id;
+                if (sortBy === 'price_asc') return getBookSortPrice(a) - getBookSortPrice(b) || b.id - a.id;
+                if (sortBy === 'price_desc') return getBookSortPrice(b) - getBookSortPrice(a) || b.id - a.id;
+                if (sortBy === 'stock_asc') return a.stockCount - b.stockCount || a.id - b.id;
+                if (sortBy === 'title_asc') return a.title.localeCompare(b.title, 'vi');
+                return b.id - a.id;
             });
         }
 
@@ -266,8 +281,7 @@ export const useBookManagement = () => {
         categoryFilter,
         publisherFilter,
         formatFilter,
-        minPrice,
-        maxPrice,
+        sortBy,
     ]);
 
     const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
@@ -278,7 +292,7 @@ export const useBookManagement = () => {
         setActiveTab(tab);
         setSearchText('');
         setStatusFilter('');
-        setCategoryFilter(''); setPublisherFilter(''); setFormatFilter(''); setMinPrice(''); setMaxPrice('');
+        setCategoryFilter(''); setPublisherFilter(''); setFormatFilter(''); setSortBy('newest');
         setPage(1);
     };
 
@@ -587,8 +601,7 @@ export const useBookManagement = () => {
         categoryFilter,
         publisherFilter,
         formatFilter,
-        minPrice,
-        maxPrice,
+        sortBy,
         pageSize,
         modalKind,
         editingId,
@@ -613,8 +626,7 @@ export const useBookManagement = () => {
         setCategoryFilter,
         setPublisherFilter,
         setFormatFilter,
-        setMinPrice,
-        setMaxPrice,
+        setSortBy,
         setPage,
         setPageSize,
         setConfirmState,

@@ -28,11 +28,12 @@ const statusLabels: Record<AdminBookStatus, string> = {
 };
 
 const formatCurrency = (value: number) => `${value.toLocaleString('vi-VN')} đ`;
+const formatNumber = (value: number) => value.toLocaleString('vi-VN');
 
 export const AdminBookManagement: React.FC = () => {
     const controller = useBookManagement();
     const ebookController = useEbookPublishing(controller.loadData);
-    const { categories, publishers, isLoading, error, activeTab, searchText, statusFilter, categoryFilter, publisherFilter, formatFilter, minPrice, maxPrice, pageSize, confirmState, toasts, categoryNameMap, publisherNameMap, stats, currentPage, pageItems, filteredItems, setSearchText, setStatusFilter, setCategoryFilter, setPublisherFilter, setFormatFilter, setMinPrice, setMaxPrice, setPage, setPageSize, setConfirmState, resetListState, openCreateModal, openEditModal, confirmDelete, removeToast } = controller;
+    const { categories, publishers, isLoading, error, activeTab, searchText, statusFilter, categoryFilter, publisherFilter, formatFilter, sortBy, pageSize, confirmState, toasts, categoryNameMap, publisherNameMap, stats, currentPage, pageItems, filteredItems, setSearchText, setStatusFilter, setCategoryFilter, setPublisherFilter, setFormatFilter, setSortBy, setPage, setPageSize, setConfirmState, resetListState, openCreateModal, openEditModal, confirmDelete, removeToast } = controller;
 
     return (
         <>
@@ -108,8 +109,14 @@ export const AdminBookManagement: React.FC = () => {
                             />
                         </div>
 
-                        <div className={styles.filterGroup}>
-                            {activeTab === 'books' && <>
+                        <button type="button" className={styles.btnPrimary} onClick={openCreateModal}>
+                            <Plus size={16} /> {activeTab === 'books' ? 'Thêm sách mới' : activeTab === 'categories' ? 'Thêm danh mục' : 'Thêm NXB'}
+                        </button>
+                    </div>
+
+                    {activeTab === 'books' && (
+                        <div className={styles.filterBar}>
+                            <div className={styles.filterGroup}>
                                 <select aria-label="Lọc thể loại" className={styles.filterSelect} value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setPage(1); }}><option value="">Tất cả thể loại</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
                                 <select aria-label="Lọc NXB" className={styles.filterSelect} value={publisherFilter} onChange={event => { setPublisherFilter(event.target.value); setPage(1); }}><option value="">Tất cả NXB</option>{publishers.map(publisher => <option key={publisher.id} value={publisher.id}>{publisher.name}</option>)}</select>
                                 <select aria-label="Lọc hình thức bán" className={styles.filterSelect} value={formatFilter} onChange={event => { setFormatFilter(event.target.value); setPage(1); }}>
@@ -118,22 +125,27 @@ export const AdminBookManagement: React.FC = () => {
                                     <option value="ebook">E-Book</option>
                                     <option value="rental">Thuê đọc</option>
                                 </select>
-                                <input aria-label="Giá từ" placeholder="Giá từ" type="number" min="0" className={styles.priceFilter} value={minPrice} onChange={event => { setMinPrice(event.target.value); setPage(1); }} />
-                                <input aria-label="Giá đến" placeholder="Giá đến" type="number" min="0" className={styles.priceFilter} value={maxPrice} onChange={event => { setMaxPrice(event.target.value); setPage(1); }} />
-                            </>}
-                            {activeTab === 'books' && (
-                                <select className={styles.filterSelect} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+                                <select aria-label="Lọc trạng thái" className={styles.filterSelect} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
                                     <option value="">Tất cả trạng thái</option>
                                     <option value="selling">Đang bán</option>
                                     <option value="upcoming">Sắp phát hành</option>
                                     <option value="stopped">Ngừng bán</option>
                                 </select>
-                            )}
-                            <button type="button" className={styles.btnPrimary} onClick={openCreateModal}>
-                                <Plus size={16} /> {activeTab === 'books' ? 'Thêm sách mới' : activeTab === 'categories' ? 'Thêm danh mục' : 'Thêm NXB'}
-                            </button>
+                            </div>
+
+                            <div className={styles.sortWrap}>
+                                <span className={styles.sortLabel}>Sắp xếp:</span>
+                                <select aria-label="Sắp xếp đầu sách" className={styles.filterSelect} value={sortBy} onChange={event => { setSortBy(event.target.value); setPage(1); }}>
+                                    <option value="newest">Mới nhất</option>
+                                    <option value="oldest">Cũ nhất</option>
+                                    <option value="price_asc">Giá thấp → cao</option>
+                                    <option value="price_desc">Giá cao → thấp</option>
+                                    <option value="stock_asc">Tồn kho tăng dần</option>
+                                    <option value="title_asc">Tên sách A → Z</option>
+                                </select>
+                            </div>
                         </div>
-                    </div>
+                    )}
                 </div>
 
                 {/* 1. BẢNG DỮ LIỆU SÁCH */}
@@ -164,8 +176,8 @@ export const AdminBookManagement: React.FC = () => {
                                             </div>
                                         </div>
                                     </td>
-                                    <td>{(book.publisherId === null ? book.publisher : publisherNameMap.get(book.publisherId)) || 'Chưa cập nhật'}</td>
-                                    <td>
+                                    <td className={styles.publisherCell}>{(book.publisherId === null ? book.publisher : publisherNameMap.get(book.publisherId)) || 'Chưa cập nhật'}</td>
+                                    <td className={styles.categoryCell}>
                                         <div className={styles.chipRow}>
                                             {book.categoryIds.map((id) => (
                                                 <span className={styles.chip} key={id}>
@@ -178,7 +190,7 @@ export const AdminBookManagement: React.FC = () => {
                                         <div className={styles.priceList}>
                                             <div className={styles.priceItem}>
                                                 <span className={`${styles.formatTag} ${book.isPhysicalAvailable ? styles.formatTagPhysical : styles.formatTagOff}`}>
-                                                    Sách giấy
+                                                    Giấy
                                                 </span>
                                                 {book.isPhysicalAvailable ? (
                                                     <strong className={styles.priceValue}>{formatCurrency(book.physicalPrice)}</strong>
@@ -197,12 +209,18 @@ export const AdminBookManagement: React.FC = () => {
                                                 )}
                                             </div>
                                             <div className={styles.priceItem}>
-                                                <span className={`${styles.formatTag} ${book.isRentalAvailable ? styles.formatTagRental : styles.formatTagOff}`}>
-                                                    Thuê (T/T/N)
+                                                <span
+                                                    className={`${styles.formatTag} ${book.isRentalAvailable ? styles.formatTagRental : styles.formatTagOff}`}
+                                                    title="Giá thuê theo Tuần / Tháng / Năm"
+                                                >
+                                                    Thuê
                                                 </span>
                                                 {book.isRentalAvailable ? (
-                                                    <strong className={styles.priceValue}>
-                                                        {`${formatCurrency(book.weeklyRentalPrice)} / ${formatCurrency(book.monthlyRentalPrice || 0)} / ${formatCurrency(book.yearlyRentalPrice || 0)}`}
+                                                    <strong
+                                                        className={styles.priceValue}
+                                                        title={`Tuần: ${formatCurrency(book.weeklyRentalPrice)} | Tháng: ${formatCurrency(book.monthlyRentalPrice || 0)} | Năm: ${formatCurrency(book.yearlyRentalPrice || 0)}`}
+                                                    >
+                                                        {`${formatNumber(book.weeklyRentalPrice)} / ${formatNumber(book.monthlyRentalPrice || 0)} / ${formatNumber(book.yearlyRentalPrice || 0)} đ`}
                                                     </strong>
                                                 ) : (
                                                     <span className={styles.priceMuted}>Không cho thuê</span>
@@ -210,7 +228,7 @@ export const AdminBookManagement: React.FC = () => {
                                             </div>
                                         </div>
                                     </td>
-                                    <td>
+                                    <td className={styles.stockCell}>
                                         <strong>{book.stockCount}</strong>
                                     </td>
                                     <td><span className={`${styles.statusBadge} ${book.status === 'selling' ? styles.statusSelling : book.status === 'upcoming' ? styles.statusUpcoming : styles.statusStopped}`}>{statusLabels[book.status]}</span></td>
