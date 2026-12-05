@@ -86,10 +86,16 @@ namespace AncientBook.Infrastructure.Services
         {
             string modelFile = (language, gender) switch
             {
-                ("vi", "male") => "vi_VN-25hours_single-low.onnx",
-                ("vi", _) => "vi_VN-vais1000-medium.onnx",
+                ("vi", "male") => "vi_VN-csa-voice-piper-v3-medium.onnx",
+                ("vi", _) => "vi_VN-csa-voice-piper-v3-medium.onnx",
                 ("en", "male") => "en_US-ryan-high.onnx",
                 _ => "en_US-lessac-high.onnx"
+            };
+            string speakerArg = (language, gender) switch
+            {
+                ("vi", "male") => " --speaker 2",
+                ("vi", _) => " --speaker 0",
+                _ => string.Empty
             };
 
             string modelPath = Path.Combine(_piperModelsDir, modelFile);
@@ -102,7 +108,7 @@ namespace AncientBook.Infrastructure.Services
                 var psi = new ProcessStartInfo
                 {
                     FileName = _piperExePath,
-                    Arguments = $"--model \"{modelPath}\" --output_file \"{tempWav}\"",
+                    Arguments = $"--model \"{modelPath}\"{speakerArg} --output_file \"{tempWav}\"",
                     RedirectStandardInput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,

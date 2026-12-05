@@ -82,21 +82,21 @@ GEMINI_VOICE_MAP = {
 }
 
 PIPER_VOICE_MAP = {
-    ("vi", "female"): os.getenv("PIPER_VI_FEMALE_MODEL", "vi_VN-vais1000-medium.onnx"),
+    ("vi", "female"): os.getenv("PIPER_VI_FEMALE_MODEL", "vi_VN-csa-voice-piper-v3-medium.onnx"),
     ("vi", "male"): os.getenv("PIPER_VI_MALE_MODEL", "vi_VN-csa-voice-piper-v3-medium.onnx"),
     ("en", "female"): os.getenv("PIPER_EN_FEMALE_MODEL", "en_US-lessac-high.onnx"),
     ("en", "male"): os.getenv("PIPER_EN_MALE_MODEL", "en_US-ryan-high.onnx"),
 }
 
 
-def _parse_optional_int(env_name: str) -> Optional[int]:
+def _parse_optional_int(env_name: str, default: Optional[int] = None) -> Optional[int]:
     raw = os.getenv(env_name, "").strip()
-    return int(raw) if raw.isdigit() else None
+    return int(raw) if raw.isdigit() else default
 
 
 PIPER_SPEAKER_MAP: dict[tuple[str, str], Optional[int]] = {
-    ("vi", "female"): _parse_optional_int("PIPER_VI_FEMALE_SPEAKER_ID"),
-    ("vi", "male"): _parse_optional_int("PIPER_VI_MALE_SPEAKER_ID"),
+    ("vi", "female"): _parse_optional_int("PIPER_VI_FEMALE_SPEAKER_ID", 0),
+    ("vi", "male"): _parse_optional_int("PIPER_VI_MALE_SPEAKER_ID", 2),
     ("en", "female"): _parse_optional_int("PIPER_EN_FEMALE_SPEAKER_ID"),
     ("en", "male"): _parse_optional_int("PIPER_EN_MALE_SPEAKER_ID"),
 }
