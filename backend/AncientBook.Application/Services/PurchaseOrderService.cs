@@ -29,6 +29,7 @@ namespace AncientBook.Application.Services
         private readonly IStockAlertRepository _stockAlertRepository;
         private readonly IBookRepository _bookRepository;
         private readonly IAuditLogRepository _auditLogRepository;
+        private readonly ISystemSettingRepository _systemSettingRepository;
 
         public PurchaseOrderService(
             IPurchaseOrderRepository purchaseOrderRepository,
@@ -37,7 +38,8 @@ namespace AncientBook.Application.Services
             IStockMovementRepository stockMovementRepository,
             IStockAlertRepository stockAlertRepository,
             IBookRepository bookRepository,
-            IAuditLogRepository auditLogRepository)
+            IAuditLogRepository auditLogRepository,
+            ISystemSettingRepository systemSettingRepository)
         {
             _purchaseOrderRepository = purchaseOrderRepository;
             _supplierRepository = supplierRepository;
@@ -46,6 +48,7 @@ namespace AncientBook.Application.Services
             _stockAlertRepository = stockAlertRepository;
             _bookRepository = bookRepository;
             _auditLogRepository = auditLogRepository;
+            _systemSettingRepository = systemSettingRepository;
         }
 
         public async Task<List<PurchaseOrderDto>> GetAllPurchaseOrdersAsync(string? status = null, int? supplierId = null, string? searchKeyword = null)
@@ -229,6 +232,8 @@ namespace AncientBook.Application.Services
 
             await _purchaseOrderRepository.ExecuteInTransactionAsync(async () =>
             {
+                int threshold = await StockWarningPolicy.GetThresholdAsync(_systemSettingRepository);
+                var now = TimeZoneHelper.GetVietnamTime();
                 var movements = new List<StockMovement>();
 
                 foreach (var item in po.Items)
@@ -259,8 +264,8 @@ namespace AncientBook.Application.Services
                         {
                             BookId = item.BookId,
                             QuantityOnHand = 0,
-                            ReorderLevel = 5,
-                            LastUpdated = TimeZoneHelper.GetVietnamTime()
+                            ReorderLevel = threshold,
+                            LastUpdated = now
                         });
                     }
 
@@ -277,15 +282,50 @@ namespace AncientBook.Application.Services
                         CreatedBy = approvedBy
                     });
 
+                    var book = await _bookRepository.GetByIdAsync(item.BookId);
                     var activeAlert = await _stockAlertRepository.GetByBookIdAsync(item.BookId);
-                    if (activeAlert != null)
+
+                    // Đồng bộ cảnh báo sau nhập kho theo ngưỡng chung
+                    if (book == null || !StockWarningPolicy.IsEligibleForStockWarning(book))
                     {
-                        activeAlert.CurrentStock = stockAfter;
-                        if (stockAfter > activeAlert.MinThreshold)
+                        if (activeAlert != null)
                         {
                             activeAlert.IsResolved = true;
+                            _stockAlertRepository.Update(activeAlert);
                         }
-                        _stockAlertRepository.Update(activeAlert);
+                    }
+                    else if (stockAfter > threshold)
+                    {
+                        if (activeAlert != null)
+                        {
+                            activeAlert.CurrentStock = stockAfter;
+                            activeAlert.MinThreshold = threshold;
+                            activeAlert.IsResolved = true;
+                            _stockAlertRepository.Update(activeAlert);
+                        }
+                    }
+                    else
+                    {
+                        string alertStatus = stockAfter <= 0 ? "OutOfStock" : "LowStock";
+                        if (activeAlert != null)
+                        {
+                            activeAlert.CurrentStock = stockAfter;
+                            activeAlert.MinThreshold = threshold;
+                            activeAlert.Status = alertStatus;
+                            _stockAlertRepository.Update(activeAlert);
+                        }
+                        else
+                        {
+                            await _stockAlertRepository.AddAsync(new StockAlert
+                            {
+                                BookId = item.BookId,
+                                CurrentStock = stockAfter,
+                                MinThreshold = threshold,
+                                Status = alertStatus,
+                                IsResolved = false,
+                                CreatedAt = now
+                            });
+                        }
                     }
                 }
 

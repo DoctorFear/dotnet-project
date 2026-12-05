@@ -586,6 +586,118 @@
     color: #ffffff;
 }
 
+/* Sub-tabs và bộ lọc cho phân hệ Cảnh báo & Biến động kho */
+.subTabBar {
+    display: flex;
+    gap: 6px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--hairline, #dce6f7);
+    background: var(--white, #ffffff);
+    overflow-x: auto;
+}
+
+.subTabBtn {
+    border: none;
+    border-bottom: 3px solid transparent;
+    background: transparent;
+    color: var(--muted, #5b6e99);
+    padding: 13px 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.subTabBtn:hover {
+    color: var(--catalina, #0d226b);
+}
+
+.subTabBtn.subTabActive {
+    color: var(--egyptian, #0b409c);
+    border-bottom-color: var(--egyptian, #0b409c);
+}
+
+.subTabCount {
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 800;
+    background: var(--alice, #f2f7ff);
+    color: var(--egyptian, #0b409c);
+}
+
+.subTabBtn.subTabActive .subTabCount {
+    background: #e0ecff;
+}
+
+.subTabPanel {
+    padding: 16px 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.subFilterBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.subFilterControls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.filterChips {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.filterChip {
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1.5px solid var(--hairline, #dce6f7);
+    background: var(--white, #ffffff);
+    color: var(--catalina, #0d226b);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s ease;
+}
+
+.filterChip:hover {
+    background: var(--alice, #f2f7ff);
+}
+
+.filterChip.filterChipActive {
+    background: var(--alice, #f2f7ff);
+    border-color: var(--egyptian, #0b409c);
+    color: var(--egyptian, #0b409c);
+    font-weight: 700;
+}
+
+.tableScrollWrap {
+    overflow-x: auto;
+    border: 1px solid var(--hairline, #dce6f7);
+    border-radius: 8px;
+}
+
+.tableScrollWrap .dataTable tr:last-child td {
+    border-bottom: none;
+}
+
 @media (max-width: 1024px) {
     .statsGrid {
         grid-template-columns: repeat(2, 1fr);

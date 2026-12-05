@@ -3,6 +3,7 @@ import { getReport, getReportPdf } from '../services/reportService';
 import type { DashboardReport, ReportPeriod, ReportQuery } from '../types/report';
 import { reportDates, todayReportDate } from '../utils/reportPresentation';
 import { useBookFilterOptions } from './useBookFilterOptions';
+import { useStockPolicyRefresh } from './useStockPolicyRefresh';
 import { useToastNotifications } from './useToastNotifications';
 
 export const useReportsController = () => {
@@ -18,6 +19,7 @@ export const useReportsController = () => {
     const [chartMode, setChartMode] = useState<'revenue' | 'orders'>('revenue');
     const exporting = useRef(false);
     const options = useBookFilterOptions();
+    const stockPolicyVersion = useStockPolicyRefresh();
     const notifications = useToastNotifications();
     useEffect(() => {
         let active = true;
@@ -54,7 +56,7 @@ export const useReportsController = () => {
             }
         });
         return () => { active = false; abort.abort(); };
-    }, [query, refreshVersion]);
+    }, [query, refreshVersion, stockPolicyVersion]);
     const changeFilters = (values: Partial<ReportQuery>) => setQuery(current => ({ ...current, ...values, topPage: 1, inventoryPage: 1 }));
     const changePeriod = (value: ReportPeriod) => { setPeriod(value); if (value !== 'custom') changeFilters(reportDates(value)); };
     const changePage = (kind: 'top' | 'inventory', page: number, pageSize?: number) => setQuery(current => kind === 'top'

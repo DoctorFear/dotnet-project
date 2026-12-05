@@ -80,7 +80,7 @@ public class ReportRepository(ApplicationDbContext context) : IReportRepository
     public async Task<PagedResult<LowStockBookDto>> GetLowStockBooksAsync(ReportFilterDto filter, int threshold, int page, int pageSize)
     {
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var books = FilterBooks(filter).Where(book => book.IsPhysicalAvailable && book.StockCount <= threshold);
+        var books = FilterBooks(filter).Where(book => book.IsPhysicalAvailable && book.Status != BookStatus.Stopped && book.StockCount <= threshold);
         var count = await books.CountAsync();
         page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(count / (double)pageSize)));
         var items = await books.OrderBy(book => book.StockCount).ThenBy(book => book.Id)

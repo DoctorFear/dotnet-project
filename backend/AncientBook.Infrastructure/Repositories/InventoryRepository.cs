@@ -1,6 +1,6 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using AncientBook.Application.Interfaces;
 using AncientBook.Domain.Common;
@@ -42,6 +42,14 @@ namespace AncientBook.Infrastructure.Repositories
             await _context.SaveChangesAsync();
         }
 
+        // Lấy ngưỡng cảnh báo chung từ cấu hình hệ thống
+        private async Task<int> GetLowStockThresholdAsync()
+        {
+            var setting = await _context.SystemSettings.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.SettingKey == "LOW_STOCK_THRESHOLD");
+            return setting != null && int.TryParse(setting.SettingValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var val) && val > 0 ? val : 5;
+        }
+
         public async Task<bool> DecreaseStockAsync(int bookId, int quantity)
         {
             var now = TimeZoneHelper.GetVietnamTime();
@@ -54,44 +62,28 @@ namespace AncientBook.Infrastructure.Repositories
 
             if (rowsAffected > 0)
             {
-                var inv = await _context.Inventories.AsNoTracking().FirstOrDefaultAsync(i => i.BookId == bookId);
+                var inv = await _context.Inventories.FirstOrDefaultAsync(i => i.BookId == bookId);
                 var book = await _context.Books.FirstOrDefaultAsync(b => b.Id == bookId);
+                int threshold = await GetLowStockThresholdAsync();
 
                 int newStock = inv?.QuantityOnHand ?? (book != null && book.StockCount >= quantity ? book.StockCount - quantity : 0);
 
-                if (book != null)
+                if (inv != null && inv.ReorderLevel != threshold)
                 {
-                    var oldStatus = book.Status;
-                    book.StockCount = newStock;
-                    book.StockStatus = newStock <= 0 ? StockStatus.OutOfStock : StockStatus.InStock;
-                    book.UpdatedAt = now;
-
-                    // UC34 BR03 & BR04: Tự động chuyển Tạm ngưng bán khi tồn kho về 0 & ghi Audit Log (Actor = System)
-                    if (newStock <= 0 && oldStatus == BookStatus.Selling)
-                    {
-                        book.Status = BookStatus.Stopped;
-                        _context.AuditLogs.Add(new AuditLog
-                        {
-                            UserId = null,
-                            Action = "AutoStopSellingOutOfStock",
-                            Module = "INVENTORY",
-                            EntityName = "Book",
-                            RecordId = book.Id.ToString(),
-                            OldValues = JsonSerializer.Serialize(new { Status = oldStatus.ToString(), Stock = newStock + quantity }),
-                            NewValues = JsonSerializer.Serialize(new { Status = BookStatus.Stopped.ToString(), Stock = newStock }),
-                            Details = $"Hệ thống tự động chuyển sách '{book.Title}' (#{book.Id}) sang Tạm ngưng bán do tồn kho về 0.",
-                            Timestamp = now
-                        });
-                    }
+                    inv.ReorderLevel = threshold;
                 }
 
-                // UC34: Tự động tạo / cập nhật cảnh báo tồn kho theo ngưỡng tồn tối thiểu
-                var setting = await _context.SystemSettings.AsNoTracking()
-                    .FirstOrDefaultAsync(s => s.SettingKey == "LOW_STOCK_THRESHOLD");
-                int defaultThreshold = setting != null && int.TryParse(setting.SettingValue, out var val) && val > 0 ? val : 5;
-                int threshold = inv != null && inv.ReorderLevel > 0 ? inv.ReorderLevel : defaultThreshold;
+                if (book != null)
+                {
+                    book.StockCount = newStock;
+                    book.StockStatus = newStock <= 0
+                        ? StockStatus.OutOfStock
+                        : newStock <= threshold ? StockStatus.LowStock : StockStatus.InStock;
+                    book.UpdatedAt = now;
+                }
 
-                if (newStock <= threshold)
+                // Tự động tạo hoặc cập nhật cảnh báo tồn kho cho sách giấy đang kinh doanh khi chạm ngưỡng chung
+                if (book != null && book.IsPhysicalAvailable && book.Status != BookStatus.Stopped && newStock <= threshold)
                 {
                     string alertStatus = newStock <= 0 ? "OutOfStock" : "LowStock";
                     var existingAlert = await _context.StockAlerts
@@ -126,20 +118,24 @@ namespace AncientBook.Infrastructure.Repositories
         public async Task<bool> IncreaseStockAsync(int bookId, int quantity)
         {
             var now = TimeZoneHelper.GetVietnamTime();
+            int threshold = await GetLowStockThresholdAsync();
+
             int rowsAffected = await _context.Inventories
                 .Where(i => i.BookId == bookId)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(i => i.QuantityOnHand, i => i.QuantityOnHand + quantity)
+                    .SetProperty(i => i.ReorderLevel, threshold)
                     .SetProperty(i => i.LastUpdated, now)
                 );
 
-            // UC33 EP1: Tự động mở bán lại sách nếu trước đó bị Tạm ngưng bán (Stopped) do hết hàng
             await _context.Books
                 .Where(b => b.Id == bookId)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(b => b.StockCount, b => b.StockCount + quantity)
-                    .SetProperty(b => b.StockStatus, b => (b.StockCount + quantity) > 0 ? StockStatus.InStock : StockStatus.OutOfStock)
-                    .SetProperty(b => b.Status, b => (b.Status == BookStatus.Stopped && (b.StockCount + quantity) > 0) ? BookStatus.Selling : b.Status)
+                    .SetProperty(b => b.StockStatus, b =>
+                        (b.StockCount + quantity) <= 0
+                            ? StockStatus.OutOfStock
+                            : (b.StockCount + quantity) <= threshold ? StockStatus.LowStock : StockStatus.InStock)
                     .SetProperty(b => b.UpdatedAt, now)
                 );
 

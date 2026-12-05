@@ -83,12 +83,6 @@ export const warehouseService = {
     resolveAlert: (id: number) =>
         requestApi<{ message: string }>(`/Inventory/alerts/${id}/resolve`, { method: 'PUT' }),
 
-    updateThreshold: (bookId: number, newThreshold: number) =>
-        requestApi<{ message: string }>('/Inventory/threshold', {
-            method: 'PUT',
-            body: JSON.stringify({ bookId, newThreshold }),
-        }),
-
     getStockMovements: (bookId?: number, movementType = '') => {
         const params = new URLSearchParams();
         if (bookId) params.set('bookId', String(bookId));
@@ -131,17 +125,19 @@ export const warehouseService = {
             const dataObj = json?.data as Record<string, unknown> | undefined;
             const rawItems = dataObj?.items ?? json?.items ?? (Array.isArray(json) ? json : []);
             const items = Array.isArray(rawItems) ? (rawItems as Record<string, unknown>[]) : [];
-            return items.map((b) => {
-                const id = Number(b.id ?? b.Id ?? 0);
-                return {
-                    id,
-                    title: String(b.title ?? b.Title ?? ''),
-                    isbn: String(b.isbn ?? b.Isbn ?? ''),
-                    physicalPrice: Number(b.physicalPrice ?? b.PhysicalPrice ?? 80000),
-                    stockCount: Number(b.stockCount ?? b.StockCount ?? 0),
-                    reorderLevel: thresholdMap.get(id) ?? 5,
-                };
-            });
+            return items
+                .filter((b) => b.isPhysicalAvailable !== false && String(b.status ?? '').toLowerCase() !== 'stopped')
+                .map((b) => {
+                    const id = Number(b.id ?? b.Id ?? 0);
+                    return {
+                        id,
+                        title: String(b.title ?? b.Title ?? ''),
+                        isbn: String(b.isbn ?? b.Isbn ?? ''),
+                        physicalPrice: Number(b.physicalPrice ?? b.PhysicalPrice ?? 80000),
+                        stockCount: Number(b.stockCount ?? b.StockCount ?? 0),
+                        reorderLevel: thresholdMap.get(id) ?? 5,
+                    };
+                });
         } catch {
             return [];
         }

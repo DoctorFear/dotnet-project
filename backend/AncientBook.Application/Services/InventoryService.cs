@@ -15,7 +15,6 @@ namespace AncientBook.Application.Services
         Task<List<StockAlertDto>> CheckAndGenerateStockAlertsAsync();
         Task<List<StockAlertDto>> GetActiveAlertsAsync();
         Task<bool> ResolveAlertAsync(int alertId);
-        Task<bool> UpdateMinThresholdAsync(UpdateThresholdDto dto);
         Task<List<StockMovementDto>> GetStockMovementsAsync(int? bookId = null, string? movementType = null);
     }
 
@@ -43,15 +42,14 @@ namespace AncientBook.Application.Services
 
         public async Task<List<InventoryStockDto>> GetAllInventoryStocksAsync()
         {
-            var setting = await _systemSettingRepository.GetByKeyAsync("LOW_STOCK_THRESHOLD")
-                       ?? await _systemSettingRepository.GetByKeyAsync("LowStockThreshold");
-            int defaultThreshold = setting != null && int.TryParse(setting.SettingValue, out var val) && val > 0 ? val : 5;
+            int defaultThreshold = await StockWarningPolicy.GetThresholdAsync(_systemSettingRepository);
 
             var books = await _bookRepository.GetAllAsync();
             var inventories = await _inventoryRepository.GetAllAsync();
             var invDict = inventories.ToDictionary(i => i.BookId, i => i);
 
             return books
+                .Where(StockWarningPolicy.IsEligibleForStockWarning)
                 .OrderBy(b => b.Id)
                 .Select(b =>
                 {
@@ -63,7 +61,7 @@ namespace AncientBook.Application.Services
                         Isbn = b.Isbn,
                         PhysicalPrice = b.PhysicalPrice,
                         QuantityOnHand = inv?.QuantityOnHand ?? b.StockCount,
-                        ReorderLevel = inv?.ReorderLevel ?? defaultThreshold,
+                        ReorderLevel = defaultThreshold,
                         LastUpdated = inv?.LastUpdated ?? b.UpdatedAt ?? b.CreatedAt
                     };
                 })
@@ -72,51 +70,134 @@ namespace AncientBook.Application.Services
 
         public async Task<List<StockAlertDto>> CheckAndGenerateStockAlertsAsync()
         {
-            var setting = await _systemSettingRepository.GetByKeyAsync("LOW_STOCK_THRESHOLD")
-                       ?? await _systemSettingRepository.GetByKeyAsync("LowStockThreshold")
-                       ?? await _systemSettingRepository.GetByKeyAsync("DefaultMinThreshold");
-            int defaultThreshold = setting != null && int.TryParse(setting.SettingValue, out var val) && val > 0 ? val : 5;
+            int threshold = await StockWarningPolicy.GetThresholdAsync(_systemSettingRepository);
+            var now = TimeZoneHelper.GetVietnamTime();
 
+            var books = await _bookRepository.GetAllAsync();
+            var bookDict = books.ToDictionary(b => b.Id, b => b);
             var inventories = await _inventoryRepository.GetAllAsync();
+            var invDict = inventories.ToDictionary(i => i.BookId, i => i);
+
+            var allAlerts = await _stockAlertRepository.GetAllAsync();
+            var activeAlertsByBook = allAlerts
+                .Where(a => !a.IsResolved)
+                .GroupBy(a => a.BookId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+            var latestAlertByBook = allAlerts
+                .GroupBy(a => a.BookId)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Id).First());
+
             var alertsToCreate = new List<StockAlert>();
             bool hasUpdates = false;
 
-            foreach (var inv in inventories)
+            foreach (var book in books)
             {
-                int threshold = inv.ReorderLevel > 0 ? inv.ReorderLevel : defaultThreshold;
-                var existingAlert = await _stockAlertRepository.GetByBookIdAsync(inv.BookId);
+                activeAlertsByBook.TryGetValue(book.Id, out var activeAlerts);
 
-                if (inv.QuantityOnHand <= threshold)
+                if (!StockWarningPolicy.IsEligibleForStockWarning(book))
                 {
-                    string alertStatus = inv.QuantityOnHand <= 0 ? "OutOfStock" : "LowStock";
-
-                    if (existingAlert == null)
+                    if (activeAlerts != null)
                     {
-                        alertsToCreate.Add(new StockAlert
+                        foreach (var alert in activeAlerts)
                         {
-                            BookId = inv.BookId,
-                            CurrentStock = inv.QuantityOnHand,
-                            MinThreshold = threshold,
-                            Status = alertStatus,
-                            IsResolved = false
-                        });
+                            alert.IsResolved = true;
+                            _stockAlertRepository.Update(alert);
+                            hasUpdates = true;
+                        }
+                    }
+                    continue;
+                }
+
+                if (!invDict.TryGetValue(book.Id, out var inv))
+                {
+                    inv = new Inventory
+                    {
+                        BookId = book.Id,
+                        QuantityOnHand = book.StockCount,
+                        ReorderLevel = threshold,
+                        LastUpdated = now
+                    };
+                    await _inventoryRepository.AddAsync(inv);
+                    invDict[book.Id] = inv;
+                }
+                else if (inv.ReorderLevel != threshold)
+                {
+                    inv.ReorderLevel = threshold;
+                    inv.LastUpdated = now;
+                    await _inventoryRepository.UpdateAsync(inv);
+                }
+
+                int currentStock = inv.QuantityOnHand;
+                if (currentStock <= threshold)
+                {
+                    string alertStatus = currentStock <= 0 ? "OutOfStock" : "LowStock";
+                    if (activeAlerts != null && activeAlerts.Count > 0)
+                    {
+                        var primary = activeAlerts[0];
+                        if (primary.CurrentStock != currentStock || primary.MinThreshold != threshold || primary.Status != alertStatus)
+                        {
+                            primary.CurrentStock = currentStock;
+                            primary.MinThreshold = threshold;
+                            primary.Status = alertStatus;
+                            _stockAlertRepository.Update(primary);
+                            hasUpdates = true;
+                        }
+
+                        // Đóng các cảnh báo trùng nếu trước đó có nhiều bản ghi cùng lúc
+                        for (int i = 1; i < activeAlerts.Count; i++)
+                        {
+                            activeAlerts[i].IsResolved = true;
+                            _stockAlertRepository.Update(activeAlerts[i]);
+                            hasUpdates = true;
+                        }
                     }
                     else
                     {
-                        existingAlert.CurrentStock = inv.QuantityOnHand;
-                        existingAlert.MinThreshold = threshold;
-                        existingAlert.Status = alertStatus;
-                        _stockAlertRepository.Update(existingAlert);
+                        // Không tự mở lại cảnh báo đã đánh dấu xử lý nếu tồn kho và ngưỡng chưa thay đổi
+                        latestAlertByBook.TryGetValue(book.Id, out var latestAlert);
+                        bool alreadyResolvedAtSameState = latestAlert != null
+                            && latestAlert.IsResolved
+                            && latestAlert.CurrentStock == currentStock
+                            && latestAlert.MinThreshold == threshold;
+
+                        if (!alreadyResolvedAtSameState)
+                        {
+                            alertsToCreate.Add(new StockAlert
+                            {
+                                BookId = book.Id,
+                                CurrentStock = currentStock,
+                                MinThreshold = threshold,
+                                Status = alertStatus,
+                                IsResolved = false,
+                                CreatedAt = now
+                            });
+                        }
+                    }
+                }
+                else if (activeAlerts != null)
+                {
+                    foreach (var alert in activeAlerts)
+                    {
+                        alert.CurrentStock = currentStock;
+                        alert.MinThreshold = threshold;
+                        alert.IsResolved = true;
+                        _stockAlertRepository.Update(alert);
                         hasUpdates = true;
                     }
                 }
-                else if (existingAlert != null)
+            }
+
+            // Đóng các cảnh báo mồ côi nếu sách không còn tồn tại trong danh mục
+            foreach (var kvp in activeAlertsByBook)
+            {
+                if (!bookDict.ContainsKey(kvp.Key))
                 {
-                    existingAlert.CurrentStock = inv.QuantityOnHand;
-                    existingAlert.MinThreshold = threshold;
-                    existingAlert.IsResolved = true;
-                    _stockAlertRepository.Update(existingAlert);
-                    hasUpdates = true;
+                    foreach (var alert in kvp.Value)
+                    {
+                        alert.IsResolved = true;
+                        _stockAlertRepository.Update(alert);
+                        hasUpdates = true;
+                    }
                 }
             }
 
@@ -140,18 +221,25 @@ namespace AncientBook.Application.Services
             var books = await _bookRepository.GetAllAsync();
             var bookDict = books.ToDictionary(b => b.Id, b => b);
 
-            return alerts.Select(a => new StockAlertDto
-            {
-                Id = a.Id,
-                BookId = a.BookId,
-                BookTitle = bookDict.ContainsKey(a.BookId) ? bookDict[a.BookId].Title : string.Empty,
-                Isbn = bookDict.ContainsKey(a.BookId) ? bookDict[a.BookId].Isbn : string.Empty,
-                CurrentStock = a.CurrentStock,
-                MinThreshold = a.MinThreshold,
-                Status = a.Status,
-                IsResolved = a.IsResolved,
-                CreatedAt = a.CreatedAt
-            }).ToList();
+            return alerts
+                .Where(a => bookDict.TryGetValue(a.BookId, out var book) && StockWarningPolicy.IsEligibleForStockWarning(book))
+                .Select(a =>
+                {
+                    var book = bookDict[a.BookId];
+                    return new StockAlertDto
+                    {
+                        Id = a.Id,
+                        BookId = a.BookId,
+                        BookTitle = book.Title,
+                        Isbn = book.Isbn,
+                        CurrentStock = a.CurrentStock,
+                        MinThreshold = a.MinThreshold,
+                        Status = a.Status,
+                        IsResolved = a.IsResolved,
+                        CreatedAt = a.CreatedAt
+                    };
+                })
+                .ToList();
         }
 
         public async Task<bool> ResolveAlertAsync(int alertId)
@@ -162,41 +250,6 @@ namespace AncientBook.Application.Services
             alert.IsResolved = true;
             _stockAlertRepository.Update(alert);
             await _stockAlertRepository.SaveChangesAsync();
-            return true;
-        }
-
-        public async Task<bool> UpdateMinThresholdAsync(UpdateThresholdDto dto)
-        {
-            if (dto.NewThreshold < 0)
-            {
-                throw new InvalidOperationException("Ngưỡng tồn kho tối thiểu không được âm.");
-            }
-
-            var inv = await _inventoryRepository.GetByBookIdAsync(dto.BookId);
-            if (inv == null)
-            {
-                var books = await _bookRepository.GetAllAsync();
-                var book = books.FirstOrDefault(b => b.Id == dto.BookId);
-                if (book == null) return false;
-
-                inv = new Inventory
-                {
-                    BookId = dto.BookId,
-                    QuantityOnHand = book.StockCount,
-                    ReorderLevel = dto.NewThreshold,
-                    LastUpdated = TimeZoneHelper.GetVietnamTime()
-                };
-                await _inventoryRepository.AddAsync(inv);
-            }
-            else
-            {
-                inv.ReorderLevel = dto.NewThreshold;
-                inv.LastUpdated = TimeZoneHelper.GetVietnamTime();
-                await _inventoryRepository.UpdateAsync(inv);
-            }
-
-            // Tự động quét và phát sinh / cập nhật cảnh báo ngay khi thay đổi ngưỡng tồn tối thiểu
-            await CheckAndGenerateStockAlertsAsync();
             return true;
         }
 
