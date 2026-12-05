@@ -8,7 +8,6 @@ using AncientBook.Application.DTOs;
 using AncientBook.Application.Interfaces;
 using AncientBook.Domain.Common;
 using AncientBook.Domain.Entities;
-using Microsoft.EntityFrameworkCore;
 
 namespace AncientBook.Application.Services
 {
@@ -17,12 +16,14 @@ namespace AncientBook.Application.Services
         private readonly ISystemSettingRepository _systemSettingRepository;
         private readonly IAuditLogService _auditLogs;
         private readonly IWorkflowDbContext _workflow;
+        private readonly IInventoryService _inventoryService;
 
-        public SystemSettingService(ISystemSettingRepository systemSettingRepository, IAuditLogService auditLogs, IWorkflowDbContext workflow)
+        public SystemSettingService(ISystemSettingRepository systemSettingRepository, IAuditLogService auditLogs, IWorkflowDbContext workflow, IInventoryService inventoryService)
         {
             _systemSettingRepository = systemSettingRepository;
             _auditLogs = auditLogs;
             _workflow = workflow;
+            _inventoryService = inventoryService;
         }
 
         // Lấy các tham số cài đặt hệ thống.
@@ -209,57 +210,9 @@ namespace AncientBook.Application.Services
 
             await _systemSettingRepository.SaveChangesAsync();
 
-            // UC08 + UC34 BR01: Khi Admin đổi LOW_STOCK_THRESHOLD, đồng bộ ngay ReorderLevel & StockAlerts cho toàn hệ thống
             if (lowStockThresholdChanged)
             {
-                var now = TimeZoneHelper.GetVietnamTime();
-                await _workflow.Set<Inventory>()
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(i => i.ReorderLevel, dto.LowStockThreshold)
-                        .SetProperty(i => i.LastUpdated, now));
-
-                var inventories = await _workflow.Set<Inventory>().AsNoTracking().ToListAsync();
-                var activeAlerts = await _workflow.Set<StockAlert>()
-                    .Where(a => !a.IsResolved)
-                    .ToListAsync();
-                var alertByBook = activeAlerts
-                    .GroupBy(a => a.BookId)
-                    .ToDictionary(g => g.Key, g => g.First());
-
-                foreach (var inv in inventories)
-                {
-                    alertByBook.TryGetValue(inv.BookId, out var existingAlert);
-                    if (inv.QuantityOnHand <= dto.LowStockThreshold)
-                    {
-                        string alertStatus = inv.QuantityOnHand <= 0 ? "OutOfStock" : "LowStock";
-                        if (existingAlert == null)
-                        {
-                            _workflow.Set<StockAlert>().Add(new StockAlert
-                            {
-                                BookId = inv.BookId,
-                                CurrentStock = inv.QuantityOnHand,
-                                MinThreshold = dto.LowStockThreshold,
-                                Status = alertStatus,
-                                IsResolved = false,
-                                CreatedAt = now
-                            });
-                        }
-                        else
-                        {
-                            existingAlert.CurrentStock = inv.QuantityOnHand;
-                            existingAlert.MinThreshold = dto.LowStockThreshold;
-                            existingAlert.Status = alertStatus;
-                        }
-                    }
-                    else if (existingAlert != null)
-                    {
-                        existingAlert.CurrentStock = inv.QuantityOnHand;
-                        existingAlert.MinThreshold = dto.LowStockThreshold;
-                        existingAlert.IsResolved = true;
-                    }
-                }
-
-                await _workflow.SaveChangesAsync();
+                await _inventoryService.CheckAndGenerateStockAlertsAsync();
             }
 
             if (transaction != null)

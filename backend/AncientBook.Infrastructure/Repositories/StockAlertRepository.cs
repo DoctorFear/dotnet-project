@@ -26,6 +26,13 @@ namespace AncientBook.Infrastructure.Persistence.Repositories
                 .ToListAsync();
         }
 
+        public async Task<List<StockAlert>> GetAllAsync()
+        {
+            return await _context.StockAlerts
+                .OrderByDescending(a => a.Id)
+                .ToListAsync();
+        }
+
         public async Task<StockAlert?> GetByBookIdAsync(int bookId)
         {
             return await _context.StockAlerts

@@ -15,7 +15,7 @@ import styles from '../../../pages/WarehouseLogisticsPage.module.css';
 
 export const WarehouseManagement: React.FC = () => {
     const controller = useWarehouseManagement();
-    const { activeTab, setActiveTab, toast, suppliers, purchaseOrders, alerts, movements } = controller;
+    const { activeTab, handleTabChange, toast, suppliers, purchaseOrders, alerts, movements } = controller;
 
     const activeSuppliersCount = suppliers.filter((s) => s.status === 'Active').length;
     const pendingPoCount = purchaseOrders.filter(
@@ -94,7 +94,7 @@ export const WarehouseManagement: React.FC = () => {
                                 className={`${styles.tabButton} ${
                                     activeTab === 'suppliers' ? styles.active : ''
                                 }`}
-                                onClick={() => setActiveTab('suppliers')}
+                                onClick={() => void handleTabChange('suppliers')}
                             >
                                 <Building2 size={16} />
                                 Nhà cung cấp
@@ -106,7 +106,7 @@ export const WarehouseManagement: React.FC = () => {
                                 className={`${styles.tabButton} ${
                                     activeTab === 'purchase-orders' ? styles.active : ''
                                 }`}
-                                onClick={() => setActiveTab('purchase-orders')}
+                                onClick={() => void handleTabChange('purchase-orders')}
                             >
                                 <FileSpreadsheet size={16} />
                                 Phiếu nhập kho & Duyệt nhập
@@ -118,7 +118,7 @@ export const WarehouseManagement: React.FC = () => {
                                 className={`${styles.tabButton} ${
                                     activeTab === 'alerts' ? styles.active : ''
                                 }`}
-                                onClick={() => setActiveTab('alerts')}
+                                onClick={() => void handleTabChange('alerts')}
                             >
                                 <AlertTriangle size={16} />
                                 Cảnh báo & Biến động kho

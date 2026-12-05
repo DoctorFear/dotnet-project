@@ -318,6 +318,7 @@ namespace AncientBook.Application.Services
 
             _bookRepository.Add(book);
             await SaveWithAuditAsync(book, "Create", null, currentUserId);
+            await SyncBookInventoryAndAlertAsync(book, currentUserId);
 
             return (await GetBookDetailByIdAsync(book.Id))!;
         }
@@ -379,6 +380,7 @@ namespace AncientBook.Application.Services
             }
 
             await SaveWithAuditAsync(book, "Update", oldValues, currentUserId);
+            await SyncBookInventoryAndAlertAsync(book, currentUserId);
             return await GetBookDetailByIdAsync(id);
         }
 
@@ -395,6 +397,7 @@ namespace AncientBook.Application.Services
                 book.UpdatedAt = TimeZoneHelper.GetVietnamTime();
                 book.UpdatedBy = currentUserId.ToString();
                 await SaveWithAuditAsync(book, "Update", oldValues, currentUserId, JsonSerializer.Serialize(new { Status = book.Status.ToString() }));
+                await SyncBookInventoryAndAlertAsync(book, currentUserId);
                 return true;
             }
             return false;
@@ -413,6 +416,7 @@ namespace AncientBook.Application.Services
                 book.UpdatedAt = TimeZoneHelper.GetVietnamTime();
                 book.UpdatedBy = currentUserId.ToString();
                 await SaveWithAuditAsync(book, "Update", oldValues, currentUserId);
+                await SyncBookInventoryAndAlertAsync(book, currentUserId);
                 throw new Exception("Không thể xóa sách này vì đã phát sinh đơn hàng. Hệ thống đã tự động chuyển trạng thái sang 'Ngừng kinh doanh'!");
             }
 
@@ -442,6 +446,84 @@ namespace AncientBook.Application.Services
                 action == "Delete" ? null : newValues ?? Snapshot(book), userId: userId,
                 ipAddress: _http?.HttpContext?.Connection.RemoteIpAddress?.ToString());
             if (transaction != null) await transaction.CommitAsync();
+        }
+
+        // Khởi tạo tồn kho và đồng bộ cảnh báo khi tạo hoặc thay đổi trạng thái sách
+        private async Task SyncBookInventoryAndAlertAsync(Book book, int currentUserId)
+        {
+            var now = TimeZoneHelper.GetVietnamTime();
+            if (!StockWarningPolicy.IsEligibleForStockWarning(book))
+            {
+                var alertsToClose = await _workflow.Set<StockAlert>()
+                    .Where(a => a.BookId == book.Id && !a.IsResolved)
+                    .ToListAsync();
+
+                if (alertsToClose.Count > 0)
+                {
+                    foreach (var alert in alertsToClose)
+                    {
+                        alert.IsResolved = true;
+                    }
+                    await _workflow.SaveChangesAsync();
+                }
+                return;
+            }
+
+            int threshold = await StockWarningPolicy.GetThresholdAsync(_settings);
+            var inv = await _workflow.Set<Inventory>().FirstOrDefaultAsync(i => i.BookId == book.Id);
+            if (inv == null)
+            {
+                inv = new Inventory
+                {
+                    BookId = book.Id,
+                    QuantityOnHand = book.StockCount,
+                    ReorderLevel = threshold,
+                    LastUpdated = now,
+                    CreatedBy = currentUserId.ToString()
+                };
+                _workflow.Set<Inventory>().Add(inv);
+            }
+            else if (inv.ReorderLevel != threshold)
+            {
+                inv.ReorderLevel = threshold;
+                inv.LastUpdated = now;
+                inv.UpdatedBy = currentUserId.ToString();
+            }
+
+            int currentStock = inv.QuantityOnHand;
+            var activeAlert = await _workflow.Set<StockAlert>()
+                .FirstOrDefaultAsync(a => a.BookId == book.Id && !a.IsResolved);
+
+            if (currentStock <= threshold)
+            {
+                string alertStatus = currentStock <= 0 ? "OutOfStock" : "LowStock";
+                if (activeAlert == null)
+                {
+                    _workflow.Set<StockAlert>().Add(new StockAlert
+                    {
+                        BookId = book.Id,
+                        CurrentStock = currentStock,
+                        MinThreshold = threshold,
+                        Status = alertStatus,
+                        IsResolved = false,
+                        CreatedAt = now
+                    });
+                }
+                else
+                {
+                    activeAlert.CurrentStock = currentStock;
+                    activeAlert.MinThreshold = threshold;
+                    activeAlert.Status = alertStatus;
+                }
+            }
+            else if (activeAlert != null)
+            {
+                activeAlert.CurrentStock = currentStock;
+                activeAlert.MinThreshold = threshold;
+                activeAlert.IsResolved = true;
+            }
+
+            await _workflow.SaveChangesAsync();
         }
 
         private async Task ValidateAsync(SaveBookDto dto)

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { warehouseService } from '../services/warehouseService';
+import { getSystemSettings } from '../services/systemSettingsService';
+import { useStockPolicyRefresh } from './useStockPolicyRefresh';
 import type {
     SupplierDto,
     PurchaseOrderDto,
@@ -63,19 +65,19 @@ export const useWarehouseManagement = () => {
     const [cancellingPo, setCancellingPo] = useState<PurchaseOrderDto | null>(null);
     const [cancelReasonText, setCancelReasonText] = useState('');
 
-    // Modal states: Threshold
-    const [isThresholdModalOpen, setIsThresholdModalOpen] = useState(false);
-    const [thresholdBookId, setThresholdBookId] = useState<number>(1);
-    const [thresholdValue, setThresholdValue] = useState<number>(10);
+    // Ngưỡng cảnh báo chung từ Cài đặt hệ thống (Admin cấu hình)
+    const [lowStockThreshold, setLowStockThreshold] = useState<number>(5);
+    const stockPolicyVersion = useStockPolicyRefresh();
 
     const loadOverviewData = async () => {
         try {
-            const [supList, poList, alertList, moveList, bookList] = await Promise.all([
+            const [supList, poList, alertList, moveList, bookList, sysSettings] = await Promise.all([
                 warehouseService.getSuppliers(supplierKeyword, supplierStatusFilter),
                 warehouseService.getPurchaseOrders(poStatusFilter, undefined, poKeyword),
                 warehouseService.getActiveAlerts(),
                 warehouseService.getStockMovements(undefined, movementTypeFilter),
                 warehouseService.getBooksForSelect(),
+                getSystemSettings().catch(() => null),
             ]);
 
             setSuppliers(supList);
@@ -83,13 +85,15 @@ export const useWarehouseManagement = () => {
             setAlerts(alertList);
             setMovements(moveList);
             setBooks(bookList);
+            if (sysSettings) {
+                setLowStockThreshold(sysSettings.lowStockThreshold);
+            } else if (bookList.length > 0 && bookList[0].reorderLevel !== undefined) {
+                setLowStockThreshold(bookList[0].reorderLevel);
+            }
 
             if (supList.length > 0 && poFormSupplierId === 0) {
                 const activeSup = supList.find((s) => s.status === 'Active') ?? supList[0];
                 setPoFormSupplierId(activeSup.id);
-            }
-            if (bookList.length > 0 && thresholdBookId === 1) {
-                setThresholdBookId(bookList[0].id);
             }
         } catch (err) {
             notify(err instanceof Error ? err.message : 'Không thể tải dữ liệu phân hệ Kho', 'error');
@@ -98,7 +102,30 @@ export const useWarehouseManagement = () => {
 
     useEffect(() => {
         void loadOverviewData();
-    }, []);
+    }, [stockPolicyVersion]);
+
+    // Lấy dữ liệu cảnh báo và biến động kho đã đồng bộ khi chuyển tab
+    const handleTabChange = async (tab: WarehouseTabKey) => {
+        setActiveTab(tab);
+        if (tab !== 'alerts') return;
+
+        try {
+            const [alertList, bookList, moveList, sysSettings] = await Promise.all([
+                warehouseService.getActiveAlerts(),
+                warehouseService.getBooksForSelect(),
+                warehouseService.getStockMovements(undefined, movementTypeFilter),
+                getSystemSettings().catch(() => null),
+            ]);
+            setAlerts(alertList);
+            setBooks(bookList);
+            setMovements(moveList);
+            if (sysSettings) {
+                setLowStockThreshold(sysSettings.lowStockThreshold);
+            }
+        } catch (err) {
+            notify(err instanceof Error ? err.message : 'Không thể làm mới dữ liệu cảnh báo tồn kho', 'error');
+        }
+    };
 
     // Supplier handlers
     const filterSuppliers = async () => {
@@ -315,16 +342,6 @@ export const useWarehouseManagement = () => {
     };
 
     // Inventory Alerts & Movements handlers
-    const handleScanAlerts = async () => {
-        try {
-            const list = await warehouseService.scanStockAlerts();
-            setAlerts(list);
-            notify(`Quét tồn kho hoàn tất! Phát hiện ${list.length} đầu sách chạm ngưỡng cảnh báo.`);
-        } catch (err) {
-            notify(err instanceof Error ? err.message : 'Lỗi quét cảnh báo tồn kho', 'error');
-        }
-    };
-
     const handleResolveAlert = async (alertId: number) => {
         try {
             const res = await warehouseService.resolveAlert(alertId);
@@ -333,25 +350,6 @@ export const useWarehouseManagement = () => {
             setAlerts(list);
         } catch (err) {
             notify(err instanceof Error ? err.message : 'Lỗi đánh dấu xử lý cảnh báo', 'error');
-        }
-    };
-
-    const handleUpdateThreshold = async (e: React.FormEvent) => {
-        e.preventDefault();
-        try {
-            await warehouseService.updateThreshold(Number(thresholdBookId), Number(thresholdValue));
-            setIsThresholdModalOpen(false);
-            const [list, bookList] = await Promise.all([
-                warehouseService.scanStockAlerts(),
-                warehouseService.getBooksForSelect(),
-            ]);
-            setAlerts(list);
-            setBooks(bookList);
-            notify(
-                `Đã cập nhật ngưỡng tồn kho tối thiểu thành ${thresholdValue} và quét lại cảnh báo (${list.length} cảnh báo đang active)!`
-            );
-        } catch (err) {
-            notify(err instanceof Error ? err.message : 'Lỗi cập nhật ngưỡng tồn kho', 'error');
         }
     };
 
@@ -408,12 +406,8 @@ export const useWarehouseManagement = () => {
         setCancellingPo,
         cancelReasonText,
         setCancelReasonText,
-        isThresholdModalOpen,
-        setIsThresholdModalOpen,
-        thresholdBookId,
-        setThresholdBookId,
-        thresholdValue,
-        setThresholdValue,
+        lowStockThreshold,
+        handleTabChange,
         filterSuppliers,
         openCreateSupplierModal,
         openEditSupplierModal,
@@ -427,9 +421,7 @@ export const useWarehouseManagement = () => {
         openInspectPoModal,
         handleApprovePurchaseOrder,
         handleConfirmCancelPo,
-        handleScanAlerts,
         handleResolveAlert,
-        handleUpdateThreshold,
         handleFilterMovements,
     };
 };

@@ -15,12 +15,6 @@ namespace AncientBook.Application.DTOs
         public DateTime CreatedAt { get; set; }
     }
 
-    public class UpdateThresholdDto
-    {
-        public int BookId { get; set; }
-        public int NewThreshold { get; set; }
-    }
-
     public class InventoryStockDto
     {
         public int BookId { get; set; }
