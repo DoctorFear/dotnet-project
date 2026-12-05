@@ -81,9 +81,7 @@ public partial class FPointService
             throw new InvalidOperationException("Đơn hàng chỉ gồm E-Book hoặc thuê sách không được hoàn tiền sau khi thanh toán.");
         if (order.ReceiptConfirmedAt.HasValue)
             throw new InvalidOperationException("Bạn đã xác nhận nhận hàng và kết thúc quyền đổi trả/hoàn tiền của đơn này.");
-        var earn = await _db.Set<FPoints>().AsNoTracking()
-            .FirstOrDefaultAsync(p => p.SourceKey == $"Order:{orderId}:Earn");
-        var deadline = earn?.AvailableAt ?? await GetReturnDeadlineAsync(order);
+        var deadline = await GetReturnDeadlineAsync(order);
         if (TimeZoneHelper.GetVietnamTime() >= deadline)
             throw new InvalidOperationException("Đơn hàng đã hết thời hạn hoàn trả.");
     }

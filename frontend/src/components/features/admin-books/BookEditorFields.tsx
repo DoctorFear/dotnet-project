@@ -191,16 +191,18 @@ export default function BookEditorFields({ controller }: { controller: ReturnTyp
                                         />
                                     </div>
 
-                                    <div className={styles.formGroup}>
-                                        <label htmlFor="eBookPrice">Giá bán E-book (VNĐ)</label>
-                                        <input
-                                            id="eBookPrice"
-                                            type="number"
-                                            className={styles.formControl}
-                                            value={(draft.eBookPrice as number) || 0}
-                                            onChange={(e) => updateDraft('eBookPrice', Number(e.target.value))}
-                                        />
-                                    </div>
+                                    {draft.isEBookAvailable === true && (
+                                        <div className={styles.formGroup}>
+                                            <label htmlFor="eBookPrice">Giá bán E-book (VNĐ)</label>
+                                            <input
+                                                id="eBookPrice"
+                                                type="number"
+                                                className={styles.formControl}
+                                                value={(draft.eBookPrice as number) || 0}
+                                                onChange={(e) => updateDraft('eBookPrice', Number(e.target.value))}
+                                            />
+                                        </div>
+                                    )}
 
                                     <div className={styles.formGroup}>
                                         <label htmlFor="weeklyRentalPrice" className={isRentalDisabled ? styles.lockedLabel : ''}>

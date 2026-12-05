@@ -9,7 +9,6 @@ import { ReaderSpreadStage } from '../components/features/ebook-reader/ReaderSpr
 import { ReaderBottomDock } from '../components/features/ebook-reader/ReaderBottomDock';
 import { ReaderCopilotSidebar } from '../components/features/ebook-reader/ReaderCopilotSidebar';
 import { ReaderTocDrawer } from '../components/features/ebook-reader/ReaderTocDrawer';
-import { ReaderAiSettingsModal } from '../components/features/ebook-reader/ReaderAiSettingsModal';
 // import { SAMPLE_BOOKS } from '../utils/sampleBooks';
 import { useLibraryReaderBridge } from '../hooks/useLibraryReaderBridge';
 import { ReaderAccessBlockedView } from '../components/features/my-library/ReaderAccessBlockedView';
@@ -49,10 +48,15 @@ export const EbookReaderPage: React.FC = () => {
         );
     }
 
-    return (
-        <div className={styles.readerShell}>
+    const hideChrome = reader.navbarHidden || reader.isFullscreen;
 
-            {!reader.navbarHidden && (
+    return (
+        <div
+            className={`${styles.readerShell} ${reader.isFullscreen ? styles.fullscreenShell : ''}`}
+            onContextMenu={(e) => e.preventDefault()}
+        >
+
+            {!hideChrome && (
                 <>
                     <TopBar />
                     <Header />
@@ -60,42 +64,46 @@ export const EbookReaderPage: React.FC = () => {
                 </>
             )}
 
-            {/* Thanh điều khiển phụ trên cùng (Sub Status Bar) */}
-            <div className={styles.subStatusBar}>
-                <div className={styles.statusBarLeft}>
-                    <button
-                        type="button"
-                        className={styles.backBtn}
-                        onClick={() => navigate('/my-library')}
-                        title="Quay lại tủ sách cá nhân"
-                    >
-                        <ArrowLeft size={14} style={{ display: 'inline-block', marginRight: 5, verticalAlign: 'middle' }} />
-                        <span>Tủ sách</span>
-                    </button>
-
-                    <div className={styles.bookMetaBox}>
-                        <span className={styles.bookTitleText}>
-                            <strong>{reader.bookTitle}</strong>
-                        </span>
-                        {reader.author && <span className={styles.bookAuthorText}>— {reader.author}</span>}
+            {/* Thanh điều khiển phụ trên cùng (chỉ hiển thị cho EPUB khi không fullscreen) */}
+            {!reader.isFullscreen && !reader.isPdf && (
+                <div className={styles.subStatusBar}>
+                    <div className={styles.statusBarLeft}>
+                        <button
+                            type="button"
+                            className={styles.backBtn}
+                            onClick={() => navigate('/my-library')}
+                            title="Quay lại tủ sách cá nhân"
+                        >
+                            <ArrowLeft size={14} style={{ display: 'inline-block', marginRight: 5, verticalAlign: 'middle' }} />
+                            <span>Tủ sách</span>
+                        </button>
                     </div>
-                </div>
 
-                <div className={styles.statusBarCenter}>
-                    {/* Tiến trình đọc */}
-                    <div className={styles.progressContainer}>
-                        <span className={styles.progressText}>
-                            Trang {reader.leftPage} / {reader.totalPages} ({readProgressPercent}%)
-                        </span>
-                        <div className={styles.progressBarTrack}>
-                            <div className={styles.progressBarFill} style={{ width: `${readProgressPercent}%` }} />
+                    <div className={styles.statusBarCenter}>
+                        {/* Tiến trình đọc */}
+                        <div className={styles.progressContainer}>
+                            <span className={styles.progressText}>
+                                Tiến độ: {readProgressPercent}%
+                            </span>
+                            <div className={styles.progressBarTrack}>
+                                <div className={styles.progressBarFill} style={{ width: `${readProgressPercent}%` }} />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className={styles.statusBarRight}>
+
+                        
+
+                        <div className={styles.bookMetaBox}>
+                            <span className={styles.bookTitleText}>
+                                <strong>{reader.bookTitle}</strong>
+                            </span>
+                            {reader.author && <span className={styles.bookAuthorText}>— {reader.author}</span>}
                         </div>
                     </div>
                 </div>
-
-                <div className={styles.statusBarRight}>
-                </div>
-            </div>
+            )}
 
             {/* Sân khấu đọc chính */}
             <main className={styles.workspace}>
@@ -114,6 +122,7 @@ export const EbookReaderPage: React.FC = () => {
                     allPages={reader.pages}
                     loadingPages={reader.loadingPages}
                     pdfBlobUrl={reader.pdfBlobUrl}
+                    ttsEnabled={reader.ttsEnabled}
                     activeSentence={reader.activeSentence}
                     onPlayParagraph={reader.playSpecificParagraph}
                     onPrevSpread={reader.prevSpread}
@@ -134,6 +143,9 @@ export const EbookReaderPage: React.FC = () => {
                         fontFamily={reader.fontFamily}
                         fontSize={reader.fontSize}
                         navbarHidden={reader.navbarHidden}
+                        isFullscreen={reader.isFullscreen}
+                        isPdf={reader.isPdf}
+                        ttsEnabled={reader.ttsEnabled}
                         copilotOpen={reader.copilotOpen}
                         tocOpen={reader.tocOpen}
                         onPageInputChange={reader.setPageInput}
@@ -150,9 +162,12 @@ export const EbookReaderPage: React.FC = () => {
                         onReadingModeChange={reader.setReadingMode}
                         onThemeChange={reader.setTheme}
                         onFontFamilyChange={reader.setFontFamily}
+                        onDecreaseFontSize={reader.decreaseFontSize}
+                        onIncreaseFontSize={reader.increaseFontSize}
                         onZoomOut={reader.zoomOut}
                         onZoomIn={reader.zoomIn}
                         onToggleNavbar={reader.toggleNavbar}
+                        onToggleFullscreen={reader.toggleFullscreen}
                         onToggleCopilot={reader.toggleCopilot}
                         onToggleToc={reader.toggleToc}
                         onOpenAiSettings={() => reader.setAiSettingsOpen(true)}
@@ -161,7 +176,7 @@ export const EbookReaderPage: React.FC = () => {
 
                 {/* Trợ lý AI Copilot bên phải */}
                 <ReaderCopilotSidebar
-                    isOpen={reader.copilotOpen}
+                    isOpen={reader.copilotOpen && !reader.isFullscreen}
                     messages={reader.messages}
                     isAiLoading={reader.isAiLoading}
                     aiSettings={reader.aiSettings}
@@ -179,14 +194,6 @@ export const EbookReaderPage: React.FC = () => {
                 currentPage={reader.leftPage}
                 onClose={reader.toggleToc}
                 onJumpToPage={reader.goToPage}
-            />
-
-            {/* Modal cấu hình Local LLM & Gemini */}
-            <ReaderAiSettingsModal
-                isOpen={reader.aiSettingsOpen}
-                settings={reader.aiSettings}
-                onClose={() => reader.setAiSettingsOpen(false)}
-                onSave={reader.updateAiSettings}
             />
 
             {/* Thông báo Toast nổi */}

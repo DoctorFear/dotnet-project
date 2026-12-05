@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Eye, CheckCircle } from 'lucide-react';
+import { Search, Eye, CheckCircle, XCircle } from 'lucide-react';
 import { useRefundManagement } from '../../../hooks/useRefundManagement';
 import { getRefundOrderStatusMeta } from '../../../types/refund';
 import { ToastNotification } from '../../common/ToastNotification';
@@ -20,6 +20,7 @@ export const AdminRefundManagement: React.FC = () => {
         selectedOrderId,
         selectedRefundDetail,
         confirmOrderId,
+        confirmMode,
         isApproving,
         toasts,
         setPage,
@@ -28,6 +29,7 @@ export const AdminRefundManagement: React.FC = () => {
         viewRefundDetail,
         backToList,
         openApproveModal,
+        openRejectModal,
         closeApproveModal,
         confirmApproveRefund,
         removeToast,
@@ -39,6 +41,7 @@ export const AdminRefundManagement: React.FC = () => {
                 <ToastNotification toasts={toasts} onClose={removeToast} />
                 <ApproveRefundModal
                     orderId={confirmOrderId}
+                    mode={confirmMode}
                     isSubmitting={isApproving}
                     onConfirm={confirmApproveRefund}
                     onCancel={closeApproveModal}
@@ -47,6 +50,7 @@ export const AdminRefundManagement: React.FC = () => {
                     detail={selectedRefundDetail}
                     onBack={backToList}
                     onApprove={openApproveModal}
+                    onReject={openRejectModal}
                 />
             </>
         );
@@ -57,6 +61,7 @@ export const AdminRefundManagement: React.FC = () => {
             <ToastNotification toasts={toasts} onClose={removeToast} />
             <ApproveRefundModal
                 orderId={confirmOrderId}
+                mode={confirmMode}
                 isSubmitting={isApproving}
                 onConfirm={confirmApproveRefund}
                 onCancel={closeApproveModal}
@@ -141,13 +146,22 @@ export const AdminRefundManagement: React.FC = () => {
                                                         <Eye size={16} style={{ marginRight: '4px' }} /> Chi tiết
                                                     </button>
                                                     {statusMeta.canApprove && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openApproveModal(refund.orderId)}
-                                                            className={styles.btnApproveSm}
-                                                        >
-                                                            <CheckCircle size={16} style={{ marginRight: '4px' }} /> Duyệt
-                                                        </button>
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openApproveModal(refund.orderId)}
+                                                                className={styles.btnApproveSm}
+                                                            >
+                                                                <CheckCircle size={16} style={{ marginRight: '4px' }} /> Duyệt
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openRejectModal(refund.orderId)}
+                                                                className={styles.btnDisapproveSm}
+                                                            >
+                                                                <XCircle size={16} style={{ marginRight: '4px' }} /> Không hoàn trả
+                                                            </button>
+                                                        </>
                                                     )}
                                                 </div>
                                             </td>

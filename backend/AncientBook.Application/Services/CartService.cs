@@ -12,11 +12,22 @@ namespace AncientBook.Application.Services
     {
         private readonly ICartRepository _cartRepository;
         private readonly IBookRepository _bookRepository;
+        private readonly ILibraryService _libraryService;
 
-        public CartService(ICartRepository cartRepository, IBookRepository bookRepository)
+        public CartService(ICartRepository cartRepository, IBookRepository bookRepository, ILibraryService libraryService)
         {
             _cartRepository = cartRepository;
             _bookRepository = bookRepository;
+            _libraryService = libraryService;
+        }
+
+        private async Task EnsureNotOwnedPermanentEbookAsync(int userId, int bookId, string bookTitle)
+        {
+            var access = await _libraryService.CheckBookAccessAsync(userId, bookId);
+            if (access.HasAccess && string.Equals(access.AccessType, "owned", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Bạn đã sở hữu vĩnh viễn E-Book của sách '{bookTitle}' trong tủ sách, không thể mua hoặc thuê thêm.");
+            }
         }
 
         public async Task AddItemToCartAsync(AddToCartRequest request)
@@ -42,6 +53,7 @@ namespace AncientBook.Application.Services
                 {
                     throw new InvalidOperationException($"Sách '{book.Title}' không hỗ trợ cho thuê online.");
                 }
+                await EnsureNotOwnedPermanentEbookAsync(request.UserId, request.BookId, book.Title);
                 if (!request.RentalDuration.HasValue)
                 {
                     throw new ArgumentException("Vui lòng chọn gói thời gian thuê (Weekly, Monthly, Yearly).");
@@ -54,6 +66,7 @@ namespace AncientBook.Application.Services
                 {
                     throw new InvalidOperationException($"Sách '{book.Title}' không hỗ trợ mua E-Book online.");
                 }
+                await EnsureNotOwnedPermanentEbookAsync(request.UserId, request.BookId, book.Title);
                 request.Quantity = 1;
                 request.RentalDuration = null;
             }
@@ -230,12 +243,14 @@ namespace AncientBook.Application.Services
             else if (request.PurchaseType == PurchaseType.Rental)
             {
                 if (!book.IsRentalAvailable || !hasPublishedEbook) throw new InvalidOperationException("Sách này không hỗ trợ cho thuê online."); 
+                await EnsureNotOwnedPermanentEbookAsync(userId, book.Id, book.Title);
                 if (!request.RentalDuration.HasValue) throw new ArgumentException("Vui lòng chọn thời gian thuê.");
                 request.Quantity = 1;
             }
             else if (request.PurchaseType == PurchaseType.EBook)
             {
                 if (!book.IsEBookAvailable || !hasPublishedEbook) throw new InvalidOperationException("Sách này không hỗ trợ mua E-Book online.");
+                await EnsureNotOwnedPermanentEbookAsync(userId, book.Id, book.Title);
                 request.Quantity = 1;
                 request.RentalDuration = null;
             }

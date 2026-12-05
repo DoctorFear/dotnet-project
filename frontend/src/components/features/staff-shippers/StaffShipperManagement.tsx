@@ -1,17 +1,13 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-    Truck,
     Search,
     RefreshCw,
     CheckCircle2,
     XCircle,
-    Edit3,
     Eye,
-    Users,
-    Activity,
-    MapPin,
     X,
 } from 'lucide-react';
+import BookPagination from '../../common/BookPagination';
 import { useStaffShipperManagement } from '../../../hooks/useStaffShipperManagement';
 import styles from '../../../pages/WarehouseLogisticsPage.module.css';
 
@@ -23,24 +19,21 @@ export const StaffShipperManagement: React.FC = () => {
         setShipperAreaFilter,
         shipperStatusFilter,
         setShipperStatusFilter,
-        isShipperModalOpen,
-        setIsShipperModalOpen,
-        editingShipperId,
-        shipperForm,
-        setShipperForm,
         selectedShipperOrders,
         setSelectedShipperOrders,
         loadShippers,
-        openEditShipperModal,
-        handleSaveShipper,
-        handleChangeShipperStatus,
         handleViewShipperOrders,
         handleUnassignOrder,
     } = useStaffShipperManagement();
 
-    const activeCount = shippers.filter((s) => s.status === 'Active').length;
-    const busyCount = shippers.filter((s) => s.status === 'Busy').length;
-    const totalAssignedOrders = shippers.reduce((sum, s) => sum + s.activeOrdersCount, 0);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
+
+    const safePage = Math.min(page, Math.max(1, Math.ceil(shippers.length / pageSize)));
+    const pagedShippers = useMemo(() => {
+        const start = (safePage - 1) * pageSize;
+        return shippers.slice(start, start + pageSize);
+    }, [shippers, safePage, pageSize]);
 
     return (
         <>
@@ -56,55 +49,6 @@ export const StaffShipperManagement: React.FC = () => {
             )}
 
             <div className={styles.pageStack}>
-                {/* 4 KPI Stat Boxes */}
-                <div className={styles.statsGrid}>
-                    <div className={styles.statBox}>
-                        <div className={styles.statInfo}>
-                            <span className={styles.statLabel}>Tổng nhân sự Shipper</span>
-                            <span className={styles.statValue}>{shippers.length}</span>
-                            <span className={styles.statSub}>Đội ngũ giao nhận nội bộ</span>
-                        </div>
-                        <div className={styles.statIconWrap}>
-                            <Users size={20} />
-                        </div>
-                    </div>
-
-                    <div className={styles.statBox}>
-                        <div className={styles.statInfo}>
-                            <span className={styles.statLabel}>Đang sẵn sàng (Active)</span>
-                            <span className={styles.statValue}>{activeCount}</span>
-                            <span className={styles.statSub}>Có thể nhận phân công đơn mới</span>
-                        </div>
-                        <div className={`${styles.statIconWrap} ${styles.success}`}>
-                            <Activity size={20} />
-                        </div>
-                    </div>
-
-                    <div className={styles.statBox}>
-                        <div className={styles.statInfo}>
-                            <span className={styles.statLabel}>Đang bận / Nghỉ ca</span>
-                            <span className={styles.statValue}>
-                                {busyCount} bận • {shippers.length - activeCount - busyCount} nghỉ
-                            </span>
-                            <span className={styles.statSub}>Trạng thái vận hành thực tế</span>
-                        </div>
-                        <div className={`${styles.statIconWrap} ${styles.warning}`}>
-                            <MapPin size={20} />
-                        </div>
-                    </div>
-
-                    <div className={styles.statBox}>
-                        <div className={styles.statInfo}>
-                            <span className={styles.statLabel}>Đơn đang phụ trách</span>
-                            <span className={styles.statValue}>{totalAssignedOrders} đơn</span>
-                            <span className={styles.statSub}>Tổng số đơn đang giao / chờ lấy</span>
-                        </div>
-                        <div className={styles.statIconWrap}>
-                            <Truck size={20} />
-                        </div>
-                    </div>
-                </div>
-
                 {/* Bảng danh sách Shipper */}
                 <section className={styles.panel}>
                     <div className={styles.panelHeader}>
@@ -132,7 +76,10 @@ export const StaffShipperManagement: React.FC = () => {
                                 <button
                                     type="button"
                                     className={styles.btnSecondary}
-                                    onClick={() => void loadShippers()}
+                                    onClick={() => {
+                                        setPage(1);
+                                        void loadShippers();
+                                    }}
                                 >
                                     <RefreshCw size={14} /> Lọc danh sách
                                 </button>
@@ -148,12 +95,11 @@ export const StaffShipperManagement: React.FC = () => {
                                 <th>Số điện thoại</th>
                                 <th>Khu vực hoạt động</th>
                                 <th>Tải đơn hiện tại</th>
-                                <th>Trạng thái ca</th>
                                 <th>Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {shippers.map((s) => {
+                            {pagedShippers.map((s) => {
                                 const ratio = Math.min(
                                     100,
                                     Math.round((s.activeOrdersCount / Math.max(1, s.maxConcurrentOrders)) * 100)
@@ -188,19 +134,6 @@ export const StaffShipperManagement: React.FC = () => {
                                             </div>
                                         </td>
                                         <td>
-                                            <select
-                                                className={styles.filterSelect}
-                                                value={s.status}
-                                                onChange={(e) =>
-                                                    void handleChangeShipperStatus(s.id, e.target.value)
-                                                }
-                                            >
-                                                <option value="Active">Active (Sẵn sàng)</option>
-                                                <option value="Busy">Busy (Đang bận)</option>
-                                                <option value="Off">Off (Nghỉ ca)</option>
-                                            </select>
-                                        </td>
-                                        <td>
                                             <div className={styles.actionBtns}>
                                                 <button
                                                     type="button"
@@ -209,13 +142,6 @@ export const StaffShipperManagement: React.FC = () => {
                                                 >
                                                     <Eye size={13} /> Xem đơn ({s.activeOrdersCount})
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    className={styles.btnTable}
-                                                    onClick={() => openEditShipperModal(s)}
-                                                >
-                                                    <Edit3 size={13} /> Sửa thông tin
-                                                </button>
                                             </div>
                                         </td>
                                     </tr>
@@ -223,6 +149,19 @@ export const StaffShipperManagement: React.FC = () => {
                             })}
                         </tbody>
                     </table>
+
+                    <BookPagination
+                        variant="admin"
+                        page={safePage}
+                        pageSize={pageSize}
+                        totalCount={shippers.length}
+                        itemLabel="shipper"
+                        onPageChange={setPage}
+                        onPageSizeChange={(nextSize) => {
+                            setPageSize(nextSize);
+                            setPage(1);
+                        }}
+                    />
                 </section>
             </div>
 
@@ -313,114 +252,6 @@ export const StaffShipperManagement: React.FC = () => {
                             </button>
                         </div>
                     </div>
-                </div>
-            )}
-
-            {/* Modal Thêm / Sửa Shipper */}
-            {isShipperModalOpen && (
-                <div className={styles.overlay}>
-                    <form
-                        className={`${styles.modal} ${styles.modalSmall}`}
-                        onSubmit={(e) => void handleSaveShipper(e)}
-                    >
-                        <div className={styles.modalHeader}>
-                            <div>
-                                <h3>
-                                    {editingShipperId
-                                        ? `Cập nhật thông tin Shipper #${editingShipperId}`
-                                        : 'Thêm Shipper mới'}
-                                </h3>
-                                <p>Thiết lập khu vực phụ trách giao hàng và giới hạn số đơn nhận đồng thời</p>
-                            </div>
-                            <button
-                                type="button"
-                                className={styles.modalClose}
-                                onClick={() => setIsShipperModalOpen(false)}
-                            >
-                                <X size={18} />
-                            </button>
-                        </div>
-                        <div className={styles.modalBody}>
-                            <div className={styles.formGrid}>
-                                <div className={styles.formGroup}>
-                                    <label className={styles.formLabel}>Họ và tên Shipper *</label>
-                                    <input
-                                        className={styles.formControl}
-                                        required
-                                        value={shipperForm.name}
-                                        onChange={(e) =>
-                                            setShipperForm({ ...shipperForm, name: e.target.value })
-                                        }
-                                        placeholder="VD: Ngô Bá Duy"
-                                    />
-                                </div>
-                                <div className={styles.formGroup}>
-                                    <label className={styles.formLabel}>Số điện thoại *</label>
-                                    <input
-                                        className={styles.formControl}
-                                        required
-                                        value={shipperForm.phone}
-                                        onChange={(e) =>
-                                            setShipperForm({ ...shipperForm, phone: e.target.value })
-                                        }
-                                        placeholder="VD: 0903000001"
-                                    />
-                                </div>
-                                <div className={styles.formGroup}>
-                                    <label className={styles.formLabel}>Trạng thái ca làm việc</label>
-                                    <select
-                                        className={styles.formControl}
-                                        value={shipperForm.status}
-                                        onChange={(e) =>
-                                            setShipperForm({ ...shipperForm, status: e.target.value })
-                                        }
-                                    >
-                                        <option value="Active">Active (Sẵn sàng)</option>
-                                        <option value="Busy">Busy (Đang bận)</option>
-                                        <option value="Off">Off (Nghỉ ca)</option>
-                                    </select>
-                                </div>
-                                <div className={styles.formGroup}>
-                                    <label className={styles.formLabel}>Giới hạn đơn nhận cùng lúc</label>
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        className={styles.formControl}
-                                        value={shipperForm.maxConcurrentOrders}
-                                        onChange={(e) =>
-                                            setShipperForm({
-                                                ...shipperForm,
-                                                maxConcurrentOrders: Number(e.target.value),
-                                            })
-                                        }
-                                    />
-                                </div>
-                                <div className={styles.formGroupFull}>
-                                    <label className={styles.formLabel}>Khu vực phụ trách</label>
-                                    <input
-                                        className={styles.formControl}
-                                        value={shipperForm.area}
-                                        onChange={(e) =>
-                                            setShipperForm({ ...shipperForm, area: e.target.value })
-                                        }
-                                        placeholder="VD: Quận 1, Quận 3, TP.HCM"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                        <div className={styles.modalFooter}>
-                            <button
-                                type="button"
-                                className={styles.btnSecondary}
-                                onClick={() => setIsShipperModalOpen(false)}
-                            >
-                                Hủy
-                            </button>
-                            <button type="submit" className={styles.btnPrimary}>
-                                Lưu thông tin Shipper
-                            </button>
-                        </div>
-                    </form>
                 </div>
             )}
         </>

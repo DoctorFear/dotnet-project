@@ -463,7 +463,8 @@ namespace AncientBook.Infrastructure.Persistence
                 entity.HasKey(e => e.Id);
 
                 entity.Property(e => e.RowVersion)
-                      .IsRowVersion();
+                      .IsConcurrencyToken()
+                      .ValueGeneratedNever();
 
                 entity.Property(e => e.InternalNote)
                       .HasMaxLength(1000);

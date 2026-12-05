@@ -83,6 +83,7 @@ namespace AncientBook.Application.Services
             order.Status = OrderStatus.ReturnRequested;
             order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
             await _orderRepository.UpdateAsync(order);
+            await _loyalty.ReconcileOrderPointsAsync(request.OrderId);
             await transaction.CommitAsync();
 
             _logger.LogInformation("Người dùng {UserId} vừa tạo biểu mẫu hoàn tiền cho đơn #{OrderId}", userId, request.OrderId);

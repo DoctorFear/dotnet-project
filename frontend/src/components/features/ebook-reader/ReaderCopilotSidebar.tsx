@@ -4,8 +4,6 @@ import {
     Server,
     Cpu,
     Zap,
-    Cloud,
-    Settings,
     Trash2,
     X,
     FileText,
@@ -30,14 +28,47 @@ interface Props {
     onClearChat: () => void;
 }
 
+const renderFormattedMessage = (text: string) => {
+    const lines = text.split('\n');
+    return lines.map((line, lineIdx) => {
+        // Parse **bold** and *italic* inline tokens safely
+        const parts: React.ReactNode[] = [];
+        const regex = /(\*\*[^*]+\*\*|\*[^*\n]+\*)/g;
+        let lastIndex = 0;
+        let match: RegExpExecArray | null;
+        let tokenIdx = 0;
+
+        while ((match = regex.exec(line)) !== null) {
+            if (match.index > lastIndex) {
+                parts.push(line.slice(lastIndex, match.index));
+            }
+            const token = match[0];
+            if (token.startsWith('**') && token.endsWith('**')) {
+                parts.push(<strong key={`b-${lineIdx}-${tokenIdx++}`}>{token.slice(2, -2)}</strong>);
+            } else if (token.startsWith('*') && token.endsWith('*')) {
+                parts.push(<em key={`i-${lineIdx}-${tokenIdx++}`}>{token.slice(1, -1)}</em>);
+            }
+            lastIndex = regex.lastIndex;
+        }
+        if (lastIndex < line.length) {
+            parts.push(line.slice(lastIndex));
+        }
+
+        return (
+            <React.Fragment key={`line-${lineIdx}`}>
+                {parts.length > 0 ? parts : line}
+                {lineIdx < lines.length - 1 && <br />}
+            </React.Fragment>
+        );
+    });
+};
+
 export const ReaderCopilotSidebar: React.FC<Props> = ({
     isOpen,
     messages,
     isAiLoading,
-    aiSettings,
     onClose,
     onAsk,
-    onOpenAiSettings,
     onClearChat,
 }) => {
     const [input, setInput] = useState('');
@@ -65,9 +96,9 @@ export const ReaderCopilotSidebar: React.FC<Props> = ({
         }
         if (provider === 'gemini') {
             return (
-                <span className={styles.badgeGemini} title="Phản hồi từ Google Gemini">
+                <span className={styles.badgeGemini} title="Phản hồi từ Trợ lý AI GuardiAIn">
                     <Sparkles size={11} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
-                    Gemini AI
+                    ancientBOOK Guardi<span className={styles.AI}>AI</span>n
                 </span>
             );
         }
@@ -82,39 +113,19 @@ export const ReaderCopilotSidebar: React.FC<Props> = ({
         return null;
     };
 
+    const hasUserChatted = messages.some((m) => m.role === 'user');
+
     return (
         <aside className={`${styles.copilotSidebar} ${!isOpen ? styles.collapsed : ''}`}>
             <div className={styles.copilotHeader}>
                 <div className={styles.copilotHeaderLeft}>
-                    <div className={styles.copilotTitle}>ancientBOOK Copilot</div>
+                    <div className={styles.copilotTitle}>ancientBOOK Guardi<span className={styles.AI}>AI</span>n</div>
                     <div className={styles.copilotStatus}>
-                        {aiSettings.providerMode === 'auto' ? (
-                            <>
-                                <Zap size={11} style={{ display: 'inline-block', marginRight: 3, verticalAlign: 'middle' }} />
-                                <span>Tự động: Gemini ưu tiên -&gt; Local LLM Fallback</span>
-                            </>
-                        ) : aiSettings.providerMode === 'local' ? (
-                            <>
-                                <Server size={11} style={{ display: 'inline-block', marginRight: 3, verticalAlign: 'middle' }} />
-                                <span>Local LLM ({aiSettings.localModelName})</span>
-                            </>
-                        ) : (
-                            <>
-                                <Cloud size={11} style={{ display: 'inline-block', marginRight: 3, verticalAlign: 'middle' }} />
-                                <span>Google Gemini</span>
-                            </>
-                        )}
+                        <Zap size={11} style={{ display: 'inline-block', marginRight: 3, verticalAlign: 'middle' }} />
+                        <span>Trợ lý đọc sách AI</span>
                     </div>
                 </div>
                 <div className={styles.copilotHeaderActions}>
-                    <button
-                        type="button"
-                        className={styles.headerIconBtn}
-                        onClick={onOpenAiSettings}
-                        title="Cấu hình AI & Local LLM"
-                    >
-                        <Settings size={15} />
-                    </button>
                     <button
                         type="button"
                         className={styles.headerIconBtn}
@@ -146,7 +157,7 @@ export const ReaderCopilotSidebar: React.FC<Props> = ({
                                     {getProviderBadge(m.provider, m.modelName)}
                                 </div>
                             )}
-                            <div className={styles.msgText}>{m.content}</div>
+                            <div className={styles.msgText}>{renderFormattedMessage(m.content)}</div>
                         </div>
                     </div>
                 ))}
@@ -162,6 +173,7 @@ export const ReaderCopilotSidebar: React.FC<Props> = ({
                     </div>
                 )}
 
+                {!hasUserChatted && (
                 <div className={styles.presetChips}>
                     <button
                         type="button"
@@ -200,6 +212,7 @@ export const ReaderCopilotSidebar: React.FC<Props> = ({
                         <span>Câu hỏi gợi mở suy ngẫm</span>
                     </button>
                 </div>
+                )}
             </div>
 
             <div className={styles.copilotInputBox}>

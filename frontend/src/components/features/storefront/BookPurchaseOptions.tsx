@@ -13,16 +13,17 @@ interface BookPurchaseOptionsProps {
 export default function BookPurchaseOptions({ book, selection, disabled = false }: BookPurchaseOptionsProps) {
     const isPhysicalInStock = (book.stockCount ?? 0) > 0;
     const hasPublishedEbook = Boolean(book.hasPublishedEbook);
-    const isEBookActive = Boolean(book.isEBookAvailable) && hasPublishedEbook;
-    const isRentalActive = Boolean(book.isRentalAvailable) && hasPublishedEbook && selection.rentals.length > 0;
+    const isEBookActive = Boolean(book.isEBookAvailable) && hasPublishedEbook && !selection.isEbookOwned;
+    const isRentalActive = Boolean(book.isRentalAvailable) && hasPublishedEbook && selection.rentals.length > 0 && !selection.isEbookOwned;
     const minRentalPrice = selection.rentals.length > 0
         ? Math.min(...selection.rentals.map((option) => option.price))
         : (book.weeklyRentalPrice ?? 0);
 
+    const ebookUnavailableNote = selection.isEbookOwned ? 'Đã sở hữu vĩnh viễn' : 'Chờ cập nhật Ebook';
     const options = [
         { value: 'physical' as const, label: 'Sách Giấy', icon: BookOpen, price: book.physicalPrice ?? 0, disabled: !isPhysicalInStock, unavailableNote: 'Chờ nhập hàng' },
-        { value: 'ebook' as const, label: 'E-Book Online', icon: Monitor, price: book.eBookPrice ?? 0, disabled: !isEBookActive, unavailableNote: 'Chờ cập nhật Ebook' },
-        { value: 'rental' as const, label: 'Thuê Đọc', icon: Clock, price: minRentalPrice, disabled: !isRentalActive, unavailableNote: 'Chờ cập nhật Ebook' },
+        { value: 'ebook' as const, label: 'E-Book Online', icon: Monitor, price: book.eBookPrice ?? 0, disabled: !isEBookActive, unavailableNote: ebookUnavailableNote },
+        { value: 'rental' as const, label: 'Thuê Đọc', icon: Clock, price: minRentalPrice, disabled: !isRentalActive, unavailableNote: ebookUnavailableNote },
     ].filter((option) => selection.formats.includes(option.value));
     return (
         <div className={styles.selection}>

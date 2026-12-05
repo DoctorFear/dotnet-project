@@ -19,6 +19,7 @@ interface Props {
     allPages: ReaderPageItem[];
     loadingPages: boolean;
     pdfBlobUrl: string | null;
+    ttsEnabled?: boolean;
     activeSentence: TtsSentence | null;
     onPlayParagraph: (text: string, pageNumber: number) => void;
     onPrevSpread: () => void;
@@ -42,6 +43,7 @@ export const ReaderSpreadStage: React.FC<Props> = ({
     allPages,
     loadingPages,
     pdfBlobUrl,
+    ttsEnabled = true,
     activeSentence,
     onPlayParagraph,
     onPrevSpread,
@@ -81,9 +83,9 @@ export const ReaderSpreadStage: React.FC<Props> = ({
             <p
                 key={pIdx}
                 className={`${styles.pageParagraph} ${isCurrentSentenceHere ? styles.ttsReadingHighlight : ''}`}
-                onClick={() => onPlayParagraph(paraText, pageNum)}
-                title="Bấm để nghe AI đọc đoạn này"
-                style={{ fontSize: `${fontSize}px`, lineHeight }}
+                onClick={ttsEnabled ? () => onPlayParagraph(paraText, pageNum) : undefined}
+                title={ttsEnabled ? 'Bấm để nghe AI đọc đoạn này' : undefined}
+                style={{ fontSize: `${fontSize}px`, lineHeight, cursor: ttsEnabled ? 'pointer' : 'text' }}
             >
                 {paraText.normalize('NFC')}
             </p>
@@ -156,51 +158,54 @@ export const ReaderSpreadStage: React.FC<Props> = ({
                 </>
             )}
 
-            {/* Chế độ 1: Native PDF Viewer */}
-            {readingMode === 'pdf-native' ? (
-                <div className={styles.pdfContainer}>
-                    {pdfBlobUrl ? (
-                        <iframe
-                            src={`${pdfBlobUrl}#page=${leftPage}&view=FitH`}
-                            className={styles.pdfFrame}
-                            title="Trình xem PDF gốc"
-                        />
-                    ) : (
-                        <div className={styles.emptyPdfNotice}>
-                            <p>
-                                <FileText size={15} style={{ display: 'inline-block', marginRight: 5, verticalAlign: 'middle' }} />
-                                <span>Đang hiển thị bản đọc số hóa. Bấm nút <strong>"Tải PDF về máy"</strong> ở góc trên để tải tệp PDF về máy tính của bạn.</span>
-                            </p>
-                        </div>
-                    )}
-                </div>
-            ) : readingMode === 'scroll' ? (
-                /* Chế độ 2: Cuộn dọc liên tục (Continuous Scroll) */
-                <div className={styles.scrollContainer} style={{ transform: `scale(${scale})` }}>
-                    {allPages.map((p) => (
-                        <div key={p.pageNumber} className={styles.scrollPageCard}>
-                            <div className={styles.scrollHeader}>
-                                <strong>{p.chapterTitle}</strong>
-                                <span>Trang {p.pageNumber} / {totalPages}</span>
+            {/* Nội dung sách có thanh cuộn riêng, không bị dock dưới che */}
+            <div className={styles.stageScrollArea}>
+                {/* Chế độ 1: Native PDF Viewer */}
+                {readingMode === 'pdf-native' ? (
+                    <div className={styles.pdfContainer}>
+                        {pdfBlobUrl ? (
+                            <iframe
+                                src={`${pdfBlobUrl}#page=${leftPage}&view=FitH&toolbar=0&navpanes=0`}
+                                className={styles.pdfFrame}
+                                title="Trình xem PDF gốc"
+                            />
+                        ) : (
+                            <div className={styles.emptyPdfNotice}>
+                                <p>
+                                    <FileText size={15} style={{ display: 'inline-block', marginRight: 5, verticalAlign: 'middle' }} />
+                                    <span>Đang hiển thị bản đọc số hóa trực tuyến.</span>
+                                </p>
                             </div>
-                            <div className={`${styles.pageContentBody} ${fontStyleClass}`}>
-                                {p.paragraphs.map((para, idx) => renderParagraph(para, p.pageNumber, idx))}
+                        )}
+                    </div>
+                ) : readingMode === 'scroll' ? (
+                    /* Chế độ 2: Cuộn dọc liên tục (Continuous Scroll) */
+                    <div className={styles.scrollContainer} style={{ transform: `scale(${scale})` }}>
+                        {allPages.map((p) => (
+                            <div key={p.pageNumber} className={styles.scrollPageCard}>
+                                <div className={styles.scrollHeader}>
+                                    <strong>{p.chapterTitle}</strong>
+                                    <span>Trang {p.pageNumber} / {totalPages}</span>
+                                </div>
+                                <div className={`${styles.pageContentBody} ${fontStyleClass}`}>
+                                    {p.paragraphs.map((para, idx) => renderParagraph(para, p.pageNumber, idx))}
+                                </div>
                             </div>
-                        </div>
-                    ))}
-                </div>
-            ) : readingMode === 'single' ? (
-                /* Chế độ 3: Trang đơn (Single Page) */
-                <div className={styles.singlePageStage} style={{ transform: `scale(${scale})` }}>
-                    {renderPageSheet(currentLeftPage, leftPage, 'single')}
-                </div>
-            ) : (
-                /* Chế độ 4: Sách mở đôi (Double Spread) */
-                <div className={styles.doubleSpread} style={{ transform: `scale(${scale})` }}>
-                    {renderPageSheet(currentLeftPage, leftPage, 'left')}
-                    {renderPageSheet(currentRightPage, rightPage, 'right')}
-                </div>
-            )}
+                        ))}
+                    </div>
+                ) : readingMode === 'single' ? (
+                    /* Chế độ 3: Trang đơn (Single Page) */
+                    <div className={styles.singlePageStage} style={{ transform: `scale(${scale})` }}>
+                        {renderPageSheet(currentLeftPage, leftPage, 'single')}
+                    </div>
+                ) : (
+                    /* Chế độ 4: Sách mở đôi (Double Spread) */
+                    <div className={styles.doubleSpread} style={{ transform: `scale(${scale})` }}>
+                        {renderPageSheet(currentLeftPage, leftPage, 'left')}
+                        {renderPageSheet(currentRightPage, rightPage, 'right')}
+                    </div>
+                )}
+            </div>
 
             {/* Tooltip khi bôi đen văn bản */}
             {tooltip && (
@@ -219,17 +224,19 @@ export const ReaderSpreadStage: React.FC<Props> = ({
                         <Sparkles size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
                         <span>Hỏi AI</span>
                     </button>
-                    <button
-                        type="button"
-                        className={styles.tooltipBtn}
-                        onClick={() => {
-                            onPlayParagraph(tooltip.text, leftPage);
-                            setTooltip(null);
-                        }}
-                    >
-                        <Volume2 size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
-                        <span>Nghe đọc</span>
-                    </button>
+                    {ttsEnabled && (
+                        <button
+                            type="button"
+                            className={styles.tooltipBtn}
+                            onClick={() => {
+                                onPlayParagraph(tooltip.text, leftPage);
+                                setTooltip(null);
+                            }}
+                        >
+                            <Volume2 size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
+                            <span>Nghe đọc</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         className={styles.tooltipBtn}
@@ -244,7 +251,9 @@ export const ReaderSpreadStage: React.FC<Props> = ({
                 </div>
             )}
 
-            {children}
+            <div className={styles.bottomDockBar}>
+                {children}
+            </div>
         </section>
     );
 };

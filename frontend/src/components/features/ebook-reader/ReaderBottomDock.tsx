@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
     BookOpen,
     ChevronLeft,
@@ -10,11 +10,9 @@ import {
     SkipForward,
     FileText,
     Scroll,
-    FileCode,
     Palette,
     Maximize2,
     Minimize2,
-    Settings,
     Sparkles,
 } from 'lucide-react';
 import type { ReadingMode, ReaderTheme, FontFamily } from '../../../hooks/useEbookReader';
@@ -40,6 +38,9 @@ interface Props {
     fontFamily: FontFamily;
     fontSize: number;
     navbarHidden: boolean;
+    isFullscreen: boolean;
+    isPdf: boolean;
+    ttsEnabled: boolean;
     copilotOpen: boolean;
     tocOpen: boolean;
     onPageInputChange: (val: string) => void;
@@ -56,9 +57,12 @@ interface Props {
     onReadingModeChange: (mode: ReadingMode) => void;
     onThemeChange: (theme: ReaderTheme) => void;
     onFontFamilyChange: (font: FontFamily) => void;
+    onDecreaseFontSize: () => void;
+    onIncreaseFontSize: () => void;
     onZoomOut: () => void;
     onZoomIn: () => void;
     onToggleNavbar: () => void;
+    onToggleFullscreen: () => void;
     onToggleCopilot: () => void;
     onToggleToc: () => void;
     onOpenAiSettings: () => void;
@@ -66,22 +70,6 @@ interface Props {
 
 export const ReaderBottomDock: React.FC<Props> = (props) => {
     const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
-    const [isFullscreen, setIsFullscreen] = useState(Boolean(document.fullscreenElement));
-
-    useEffect(() => {
-        const handleFullscreenChange = () => {
-            setIsFullscreen(Boolean(document.fullscreenElement));
-        };
-        document.addEventListener('fullscreenchange', handleFullscreenChange);
-        return () => {
-            document.removeEventListener('fullscreenchange', handleFullscreenChange);
-        };
-    }, []);
-
-    const toggleFullscreen = () => {
-        if (!document.fullscreenElement) void document.documentElement.requestFullscreen();
-        else void document.exitFullscreen?.();
-    };
 
     return (
         <div className={styles.bottomDock}>
@@ -134,8 +122,10 @@ export const ReaderBottomDock: React.FC<Props> = (props) => {
 
             <div className={styles.dockSep} />
 
-            {/* 3. Thanh phát giọng đọc AI TTS */}
-            <div className={styles.audioDockGroup}>
+            {/* 3. Thanh phát giọng đọc AI TTS (chỉ hiển thị khi sách có AI TTS) */}
+            {props.ttsEnabled && (
+                <>
+                    <div className={styles.audioDockGroup}>
                 <button
                     type="button"
                     className={styles.dockSubBtn}
@@ -207,51 +197,49 @@ export const ReaderBottomDock: React.FC<Props> = (props) => {
             </div>
 
             <div className={styles.dockSep} />
+                </>
+            )}
 
-            {/* 4. Chế độ xem trang (Spread, Single, Scroll, PDF Native) */}
-            <div className={styles.modeToggleGroup}>
-                <button
-                    type="button"
-                    className={`${styles.modeBtn} ${props.readingMode === 'spread' ? styles.activeMode : ''}`}
-                    onClick={() => props.onReadingModeChange('spread')}
-                    title="Sách mở đôi (Spread)"
-                >
-                    <BookOpen size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
-                    <span>Đôi</span>
-                </button>
-                <button
-                    type="button"
-                    className={`${styles.modeBtn} ${props.readingMode === 'single' ? styles.activeMode : ''}`}
-                    onClick={() => props.onReadingModeChange('single')}
-                    title="Trang đơn (Single)"
-                >
-                    <FileText size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
-                    <span>Đơn</span>
-                </button>
-                <button
-                    type="button"
-                    className={`${styles.modeBtn} ${props.readingMode === 'scroll' ? styles.activeMode : ''}`}
-                    onClick={() => props.onReadingModeChange('scroll')}
-                    title="Cuộn dọc liên tục (Scroll)"
-                >
-                    <Scroll size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
-                    <span>Cuộn</span>
-                </button>
-                <button
-                    type="button"
-                    className={`${styles.modeBtn} ${props.readingMode === 'pdf-native' ? styles.activeMode : ''}`}
-                    onClick={() => props.onReadingModeChange('pdf-native')}
-                    title="Xem PDF gốc"
-                >
-                    <FileCode size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
-                    <span>PDF</span>
-                </button>
-            </div>
+            {/* 4. Chế độ xem trang cho EPUB (Đôi, Đơn, Cuộn) */}
+            {!props.isPdf && (
+                <>
+                    <div className={styles.modeToggleGroup}>
+                        <button
+                            type="button"
+                            className={`${styles.modeBtn} ${props.readingMode === 'spread' ? styles.activeMode : ''}`}
+                            onClick={() => props.onReadingModeChange('spread')}
+                            title="Sách mở đôi (Spread)"
+                        >
+                            <BookOpen size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
+                            <span>Đôi</span>
+                        </button>
+                        <button
+                            type="button"
+                            className={`${styles.modeBtn} ${props.readingMode === 'single' ? styles.activeMode : ''}`}
+                            onClick={() => props.onReadingModeChange('single')}
+                            title="Trang đơn (Single)"
+                        >
+                            <FileText size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
+                            <span>Đơn</span>
+                        </button>
+                        <button
+                            type="button"
+                            className={`${styles.modeBtn} ${props.readingMode === 'scroll' ? styles.activeMode : ''}`}
+                            onClick={() => props.onReadingModeChange('scroll')}
+                            title="Cuộn dọc liên tục (Scroll)"
+                        >
+                            <Scroll size={13} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
+                            <span>Cuộn</span>
+                        </button>
+                    </div>
 
-            <div className={styles.dockSep} />
+                    <div className={styles.dockSep} />
+                </>
+            )}
 
-            {/* 5. Menu Tùy chỉnh Giao diện */}
-            <div className={styles.popoverAnchor}>
+            {/* 5. Menu Tùy chỉnh Giao diện (EPUB) */}
+            {!props.isPdf && (
+                <div className={styles.popoverAnchor}>
                 <button
                     type="button"
                     className={`${styles.dockToolBtn} ${settingsMenuOpen ? styles.activeTool : ''}`}
@@ -316,10 +304,10 @@ export const ReaderBottomDock: React.FC<Props> = (props) => {
                         <div className={styles.menuRow}>
                             <span className={styles.menuLabel}>Cỡ chữ: {props.fontSize}px</span>
                             <div style={{ display: 'flex', gap: '6px' }}>
-                                <button type="button" className={styles.fontOptionBtn} onClick={props.onZoomOut}>
+                                <button type="button" className={styles.fontOptionBtn} onClick={props.onDecreaseFontSize}>
                                     A−
                                 </button>
-                                <button type="button" className={styles.fontOptionBtn} onClick={props.onZoomIn}>
+                                <button type="button" className={styles.fontOptionBtn} onClick={props.onIncreaseFontSize}>
                                     A+
                                 </button>
                             </div>
@@ -327,23 +315,15 @@ export const ReaderBottomDock: React.FC<Props> = (props) => {
                     </div>
                 )}
             </div>
+            )}
 
             <button
                 type="button"
-                className={`${styles.dockToolBtn} ${isFullscreen ? styles.activeTool : ''}`}
-                onClick={toggleFullscreen}
-                title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+                className={`${styles.dockToolBtn} ${props.isFullscreen ? styles.activeTool : ''}`}
+                onClick={props.onToggleFullscreen}
+                title={props.isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
             >
-                {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-            </button>
-
-            <button
-                type="button"
-                className={styles.dockToolBtn}
-                onClick={props.onOpenAiSettings}
-                title="Cấu hình Local LLM (Ollama) & Gemini"
-            >
-                <Settings size={16} />
+                {props.isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
             </button>
 
             <div className={styles.dockSep} />
@@ -353,7 +333,7 @@ export const ReaderBottomDock: React.FC<Props> = (props) => {
                 type="button"
                 className={`${styles.aiCopilotToggleBtn} ${props.copilotOpen ? styles.activeAiBtn : ''}`}
                 onClick={props.onToggleCopilot}
-                title="Mở trợ lý đọc sách AI (Copilot)"
+                title="Mở trợ lý đọc sách AI GuardiAIn"
             >
                 <Sparkles size={14} style={{ display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }} />
                 <span>Hỏi AI</span>

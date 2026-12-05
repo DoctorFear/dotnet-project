@@ -164,7 +164,7 @@
     gap: 8px;
 }
 
-.btnDetail, .btnApproveSm, .btnBack, .btnApproveLg {
+.btnDetail, .btnApproveSm, .btnBack, .btnApproveLg, .btnDisapproveSm {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -177,6 +177,12 @@
     outline: none;
 }
 
+.btnDisapproveSm:hover {
+    background-color: tomato;
+    color: #ffffff;
+    border-color: tomato;
+}
+
 .btnDetail {
     padding: 6px 12px;
     background-color: #f3f4f6;
@@ -187,7 +193,7 @@
     background-color: #e5e7eb;
 }
 
-.btnApproveSm {
+.btnApproveSm, .btnDisapproveSm {
     padding: 6px 12px;
     background-color: #f0fdf4;
     color: #15803d;

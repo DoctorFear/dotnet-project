@@ -50,20 +50,22 @@ export const CustomerChatWidget: React.FC = () => {
     }, []);
 
     // Tải thông tin phiên chat của khách hàng
-    const loadSession = useCallback(async () => {
-        if (!isMember) return;
+    const loadSession = useCallback(async (): Promise<CustomerChatSessionDto | null> => {
+        if (!isMember) return null;
         try {
             const data = await chatService.getMySession();
-            setSession(data);
-            setTimeline(data.timeline || []);
-            setUnreadCount(data.unreadMessagesCount || 0);
-
-            // Tham gia room SignalR của phiên
+            // Tham gia room SignalR trước khi cập nhật session để listener luôn gắn được vào connection
             if (data.id) {
                 await chatHubService.joinSessionRoom(data.id);
             }
+            setSession(data);
+            setTimeline(data.timeline || []);
+            setUnreadCount(data.unreadMessagesCount || 0);
+            setErrorMessage(null);
+            return data;
         } catch (err) {
             console.warn('[LiveChat] Không thể tải phiên chat khách hàng:', err);
+            return null;
         }
     }, [isMember]);
 
@@ -160,9 +162,13 @@ export const CustomerChatWidget: React.FC = () => {
 
         const nextOpen = !isOpen;
         setIsOpen(nextOpen);
-        if (nextOpen && session?.id) {
-            setUnreadCount(0);
-            chatService.markAsReadByCustomer(session.id).catch(() => {});
+        if (nextOpen) {
+            if (!session?.id || session.status === 'Closed' || session.status === 3) {
+                void loadSession();
+            } else {
+                setUnreadCount(0);
+                chatService.markAsReadByCustomer(session.id).catch(() => {});
+            }
         }
     };
 
@@ -204,7 +210,6 @@ export const CustomerChatWidget: React.FC = () => {
     // Gửi tin nhắn
     const handleSendMessage = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!session?.id) return;
 
         const trimmed = inputText.trim();
         if (!trimmed && !pendingImageFile) return;
@@ -213,6 +218,21 @@ export const CustomerChatWidget: React.FC = () => {
         setErrorMessage(null);
 
         try {
+            let activeSessionId =
+                session?.id && session.status !== 'Closed' && session.status !== 3
+                    ? session.id
+                    : undefined;
+
+            if (!activeSessionId) {
+                const fresh = await loadSession();
+                activeSessionId = fresh?.id;
+            }
+
+            if (!activeSessionId) {
+                setErrorMessage('Không thể khởi tạo phiên trò chuyện. Vui lòng thử lại.');
+                return;
+            }
+
             let uploadedUrl: string | undefined = undefined;
 
             if (pendingImageFile) {
@@ -222,7 +242,7 @@ export const CustomerChatWidget: React.FC = () => {
                 setIsUploading(false);
             }
 
-            const messageDto = await chatService.sendCustomerMessage(session.id, {
+            const messageDto = await chatService.sendCustomerMessage(activeSessionId, {
                 content: trimmed || undefined,
                 attachmentUrl: uploadedUrl,
             });

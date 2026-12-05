@@ -145,8 +145,8 @@ export const BookDetailPage: React.FC = () => {
         (bookData.weeklyRentalPrice ?? 0) > 0 ||
         (bookData.monthlyRentalPrice ?? 0) > 0 ||
         (bookData.yearlyRentalPrice ?? 0) > 0;
-    const hasEBook = bookData.isEBookAvailable && bookData.eBookPrice > 0 && hasPublishedEbook;
-    const hasRental = bookData.isRentalAvailable && hasAnyRentalPrice && hasPublishedEbook;
+    const hasEBook = bookData.isEBookAvailable && bookData.eBookPrice > 0 && hasPublishedEbook && !selection.isEbookOwned;
+    const hasRental = bookData.isRentalAvailable && hasAnyRentalPrice && hasPublishedEbook && !selection.isEbookOwned;
     const hasAnyActiveFormat = hasPhysical || hasEBook || hasRental;
 
     const canPurchase = bookData.status === 'selling' && hasAnyActiveFormat && selection.isCurrentFormatAvailable && !(selection.format === 'physical' && bookData.stockCount < selection.quantity);

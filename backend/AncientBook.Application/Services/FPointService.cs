@@ -488,16 +488,19 @@ public partial class FPointService : IFPointService
     public async Task<int> ReleaseDuePendingPointsAsync()
     {
         var now = TimeZoneHelper.GetVietnamTime();
-        var dueOrderIds = await _db.Set<FPoints>()
+        var returnDays = await WorkflowSupport.IntSettingAsync(_db, "MAX_RETURN_DAYS", 3);
+        var cutoff = now.AddDays(-returnDays);
+
+        var pendingPointOrderIds = await _db.Set<FPoints>()
             .AsNoTracking()
-            .Where(p => p.Status == PointStatus.Pending && p.AvailableAt <= now && p.OrderId != null)
+            .Where(p => p.Status == PointStatus.Pending && p.OrderId != null)
             .Select(p => p.OrderId!.Value)
             .Distinct()
             .Take(100)
             .ToListAsync();
 
         int releasedCount = 0;
-        foreach (var orderId in dueOrderIds)
+        foreach (var orderId in pendingPointOrderIds)
         {
             await using var tx = await _db.BeginWorkflowTransactionAsync();
             await WorkflowSupport.LockOrderAsync(_db, orderId);
@@ -509,11 +512,16 @@ public partial class FPointService : IFPointService
                 continue;
             }
 
+            var completedAt = await _db.Set<OrderStatusHistory>().AsNoTracking()
+                .Where(h => h.OrderId == orderId && h.ToStatus == OrderStatus.Completed)
+                .OrderBy(h => h.ChangedAt).Select(h => (DateTime?)h.ChangedAt).FirstOrDefaultAsync()
+                ?? order.UpdatedAt ?? order.OrderDate;
+
             await WorkflowSupport.LockUserAsync(_db, order.UserId);
             var record = await _db.Set<FPoints>()
                 .FirstOrDefaultAsync(p => p.OrderId == orderId && p.SourceKey == $"Order:{orderId}:Earn" && p.Status == PointStatus.Pending);
 
-            if (record != null && record.AvailableAt <= now)
+            if (record != null && (record.AvailableAt <= now || completedAt <= cutoff))
             {
                 var user = await _db.Set<User>().FirstAsync(u => u.Id == order.UserId);
                 var pts = checked(-record.PointUsed);
@@ -543,8 +551,6 @@ public partial class FPointService : IFPointService
         }
 
         // Tự động chuyển sang hoàn thành thật sự cho các đơn sách giấy đã quá hạn đổi trả (kể cả đơn không phát sinh điểm chờ)
-        var returnDays = await WorkflowSupport.IntSettingAsync(_db, "MAX_RETURN_DAYS", 3);
-        var cutoff = now.AddDays(-returnDays);
         var overdueOrderIds = await _db.Set<Order>()
             .AsNoTracking()
             .Where(o => o.Status == OrderStatus.Completed && o.IsPaid && !o.ReceiptConfirmedAt.HasValue

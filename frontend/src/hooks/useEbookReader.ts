@@ -92,6 +92,7 @@ export const useEbookReader = (
     const [lineHeight, setLineHeight] = useState<number>(1.8);
     const [scale, setScale] = useState<number>(1.0);
     const [navbarHidden, setNavbarHidden] = useState<boolean>(false);
+    const [isFullscreen, setIsFullscreen] = useState<boolean>(Boolean(document.fullscreenElement));
     const [copilotOpen, setCopilotOpen] = useState<boolean>(true);
     const [tocOpen, setTocOpen] = useState<boolean>(false);
     const [aiSettingsOpen, setAiSettingsOpen] = useState<boolean>(false);
@@ -116,8 +117,7 @@ export const useEbookReader = (
         {
             id: 'welcome',
             role: 'bot',
-            content:
-                'Xin chào! Tôi là Trợ lý AI đọc sách. Bấm vào bất kỳ câu nào để nghe đọc, hoặc bôi đen đoạn văn để hỏi đáp ngữ nghĩa.',
+            content: 'Xin chào! Bôi đen đoạn văn hoặc đặt câu hỏi để tôi hỗ trợ.',
             provider: 'gemini',
         },
     ]);
@@ -225,6 +225,36 @@ export const useEbookReader = (
         }
     }, [edition?.editionId, leftPage, rightPage, loadSegmentsForPage]);
 
+    // Khi chuyển sang chế độ Cuộn (scroll), tự động tải toàn bộ các trang còn lại
+    useEffect(() => {
+        if (readingMode !== 'scroll' || !edition?.editionId) return;
+        const edId = Number(edition.editionId);
+        if (Number.isNaN(edId) || edId <= 0) return;
+
+        let cancelled = false;
+        const loadAllRemaining = async () => {
+            const total = Math.max(1, edition.totalPages || pages.length);
+            const batchSize = 5;
+            for (let start = 1; start <= total; start += batchSize) {
+                if (cancelled) return;
+                const batch: Promise<void>[] = [];
+                for (let p = start; p < start + batchSize && p <= total; p++) {
+                    if (!loadedPagesRef.current.has(p)) {
+                        batch.push(loadSegmentsForPage(edId, p));
+                    }
+                }
+                if (batch.length > 0) {
+                    await Promise.all(batch);
+                }
+            }
+        };
+
+        void loadAllRemaining();
+        return () => {
+            cancelled = true;
+        };
+    }, [readingMode, edition?.editionId, edition?.totalPages, pages.length, loadSegmentsForPage]);
+
     useEffect(() => {
         let active = true;
         setLoadingPages(true);
@@ -298,6 +328,7 @@ export const useEbookReader = (
                 setAuthor(data.author || fallbackMeta?.author || '');
 
                 if (data.format === 'Pdf') {
+                    setReadingMode('pdf-native');
                     try {
                         const token = localStorage.getItem('accessToken');
                         const res = await fetch(`/api/EbookEditions/${data.editionId}/file`, {
@@ -311,6 +342,8 @@ export const useEbookReader = (
                     } catch (err) {
                         console.warn('[PDF Load Failure]', err);
                     }
+                } else {
+                    setReadingMode((prev) => (prev === 'pdf-native' ? 'spread' : prev));
                 }
 
                 try {
@@ -381,6 +414,11 @@ export const useEbookReader = (
     // Phím tắt bàn phím: Mũi tên Trái / Phải để lật trang (Luồng A2)
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 's' || e.key.toLowerCase() === 'p')) {
+                e.preventDefault();
+                return;
+            }
+
             const target = e.target as HTMLElement | null;
             if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
                 return;
@@ -670,6 +708,27 @@ export const useEbookReader = (
         showToast('Đã lưu cấu hình AI.');
     };
 
+    useEffect(() => {
+        const handleFullscreenChange = () => {
+            setIsFullscreen(Boolean(document.fullscreenElement));
+        };
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        return () => {
+            document.removeEventListener('fullscreenchange', handleFullscreenChange);
+        };
+    }, []);
+
+    const toggleFullscreen = useCallback(() => {
+        if (!document.fullscreenElement) {
+            void document.documentElement.requestFullscreen?.();
+        } else {
+            void document.exitFullscreen?.();
+        }
+    }, []);
+
+    const isPdf = edition?.format === 'Pdf' || readingMode === 'pdf-native';
+    const ttsEnabled = edition ? Boolean(edition.ttsEnabled) : true;
+
     return {
         // Book Meta
         edition,
@@ -701,6 +760,8 @@ export const useEbookReader = (
         setFontFamily,
         fontSize,
         setFontSize,
+        increaseFontSize: () => setFontSize((s) => Math.min(28, s + 2)),
+        decreaseFontSize: () => setFontSize((s) => Math.max(12, s - 2)),
         lineHeight,
         setLineHeight,
         scale,
@@ -708,6 +769,10 @@ export const useEbookReader = (
         zoomOut: () => setScale((s) => Math.max(0.7, +(s - 0.1).toFixed(2))),
         navbarHidden,
         toggleNavbar: () => setNavbarHidden((h) => !h),
+        isFullscreen,
+        toggleFullscreen,
+        isPdf,
+        ttsEnabled,
         copilotOpen,
         toggleCopilot: () => setCopilotOpen((o) => !o),
         tocOpen,

@@ -32,7 +32,8 @@ export default function PackingOrdersPanel({
 }: PackingOrdersPanelProps) {
     const [storedSelectedIds, setStoredSelectedIds] = useState<number[]>([]);
     const visibleOrders = packing.orders.data?.items;
-    const visibleIds = visibleOrders?.map((order) => order.orderId) ?? [];
+    const pendingOrders = visibleOrders?.filter((order) => order.status !== 3) ?? [];
+    const visibleIds = pendingOrders.map((order) => order.orderId);
     const selectedIds = storedSelectedIds.filter((id) => visibleIds.includes(id));
     const allVisibleSelected =
         visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
@@ -179,12 +180,14 @@ export default function PackingOrdersPanel({
                         <tbody>
                             {visibleOrders?.map((order) => {
                                 const orderCode = fulfillmentOrderCode(order.orderId, order.orderCode);
+                                const isPrepared = order.status === 3;
                                 return (
                                     <tr key={order.orderId}>
                                         <td className={styles.selectColumn}>
                                             <input
                                                 type="checkbox"
-                                                checked={selectedIds.includes(order.orderId)}
+                                                disabled={isPrepared}
+                                                checked={!isPrepared && selectedIds.includes(order.orderId)}
                                                 aria-label={`Chọn ${orderCode} để in phiếu lấy hàng theo đợt`}
                                                 onChange={(event) =>
                                                     toggleOrder(order.orderId, event.target.checked)
@@ -211,7 +214,11 @@ export default function PackingOrdersPanel({
                                         </td>
                                         <td>{workflowMoney(order.finalAmount)}</td>
                                         <td>
-                                            {order.packingIssue ? (
+                                            {isPrepared ? (
+                                                <span className={`${common.badge} ${common.badgeGreen}`}>
+                                                    Đã đóng gói
+                                                </span>
+                                            ) : order.packingIssue ? (
                                                 <span className={`${common.badge} ${common.badgeGold}`}>
                                                     <AlertTriangle size={12} /> Có sự cố kho
                                                 </span>
@@ -228,7 +235,7 @@ export default function PackingOrdersPanel({
                                                 disabled={packing.loadingDetail}
                                                 onClick={() => onOpenDetail(order.orderId)}
                                             >
-                                                Soạn & đóng gói <ArrowRight size={14} />
+                                                {isPrepared ? 'Xem & In phiếu' : 'Soạn & đóng gói'} <ArrowRight size={14} />
                                             </button>
                                         </td>
                                     </tr>
