@@ -58,29 +58,29 @@ export const App: React.FC = () => {
                         />
                     )}
 
-                    {/* Shared Auth & Reader Routes */}
+                    {/* Shared Auth Routes */}
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                     <Route path="/reset-password" element={<ResetPasswordPage />} />
-                    <Route element={<ProtectedRoute allowedRoles={['Member', 'Staff']} />}>
-                        <Route path="/reader/:bookId" element={<EbookReaderPage />} />
-                        <Route path="/order-tracking" element={<OrderTrackingPage />} />
-                        <Route path="/order-tracking/:orderId" element={<OrderTrackingPage />} />
-                    </Route>
 
                     {/* Admin-only domain root redirects straight to /login */}
                     {isAdminOnlyDomain && (
                         <Route path="/" element={<Navigate to="/login" replace />} />
                     )}
 
-                    {/* Member & Storefront Routes (Active locally AND on Member Vercel URL) */}
+                    {/* Member & Storefront Routes (Active locally AND on Member URL) */}
                     {isMemberPortal && (
                         <>
-                            <Route path="/" element={<HomePage />} />
-                            <Route path="/books/:id" element={<BookDetailPage />} />
-                            <Route path="/register" element={<RegisterPage />} />
+                            <Route element={<ProtectedRoute allowedRoles={['Member']} allowGuest />}>
+                                <Route path="/" element={<HomePage />} />
+                                <Route path="/books/:id" element={<BookDetailPage />} />
+                                <Route path="/register" element={<RegisterPage />} />
+                            </Route>
 
                             <Route element={<ProtectedRoute allowedRoles={['Member']} />}>
+                                <Route path="/reader/:bookId" element={<EbookReaderPage />} />
+                                <Route path="/order-tracking" element={<OrderTrackingPage />} />
+                                <Route path="/order-tracking/:orderId" element={<OrderTrackingPage />} />
                                 <Route path="/cart" element={<CartPage />} />
                                 <Route path="/wishlist" element={<WishListPage />} />
                                 <Route path="/my-library" element={<MyLibraryPage />} />

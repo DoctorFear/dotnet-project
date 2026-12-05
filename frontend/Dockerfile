@@ -3,9 +3,9 @@ FROM node:22-alpine AS build
 WORKDIR /app
 
 ARG VITE_API_BASE_URL=http://localhost:8080/api
-ARG VITE_APP_MODE=all
+ARG VITE_PORTAL_MODE=all
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
-ENV VITE_APP_MODE=$VITE_APP_MODE
+ENV VITE_PORTAL_MODE=$VITE_PORTAL_MODE
 
 COPY package.json package-lock.json* ./
 RUN npm ci

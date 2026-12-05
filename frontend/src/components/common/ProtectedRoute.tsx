@@ -12,6 +12,7 @@ import styles from './ProtectedRoute.module.css';
 
 interface ProtectedRouteProps {
     allowedRoles?: UserRole[];
+    allowGuest?: boolean;
 }
 
 const getDefaultHomeByRole = (role?: UserRole): string => {
@@ -27,12 +28,15 @@ const getDefaultHomeByRole = (role?: UserRole): string => {
     }
 };
 
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) => {
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles, allowGuest = false }) => {
     const { isLoggedIn, user } = useUser();
     const navigate = useNavigate();
 
-    // 1. Chưa đăng nhập -> Chuyển hướng về trang Login
+    // 1. Chưa đăng nhập -> Cho phép nếu route hỗ trợ Guest, ngược lại chuyển về Login
     if (!isLoggedIn) {
+        if (allowGuest) {
+            return <Outlet />;
+        }
         return <Navigate to="/login" replace />;
     }
 

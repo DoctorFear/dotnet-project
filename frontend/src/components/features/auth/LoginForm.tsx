@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PasswordField } from './PasswordField';
+import { isAdminOnlyDomain } from '../../../config/portal';
 import type { LoginRequestDto } from '../../../types/user';
 import styles from './LoginForm.module.css';
 
@@ -101,12 +102,14 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSubmit, isLoading }) => 
                 <Link to="/forgot-password" className={styles.forgotLink}>
                     Quên mật khẩu?
                 </Link>
-                <span className={styles.registerHint}>
-                    Chưa có tài khoản độc giả?
-                    <Link to="/register" className={styles.formLink}>
-                        Đăng ký ngay
-                    </Link>
-                </span>
+                {!isAdminOnlyDomain && (
+                    <span className={styles.registerHint}>
+                        Chưa có tài khoản độc giả?
+                        <Link to="/register" className={styles.formLink}>
+                            Đăng ký ngay
+                        </Link>
+                    </span>
+                )}
             </div>
         </div>
     );

@@ -45,7 +45,7 @@ services:
 
   ollama-model-init:
     image: ollama/ollama:latest
-    container_name: ancientbook-ollama-init
+    container_name: ancientbook-ollama-ieacnit
     depends_on:
       ollama:
         condition: service_healthy
@@ -118,7 +118,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080/api}
-        VITE_APP_MODE: ${VITE_APP_MODE:-all}
+        VITE_PORTAL_MODE: ${VITE_PORTAL_MODE:-all}
     container_name: ancientbook-frontend
     restart: unless-stopped
     depends_on:
