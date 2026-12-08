@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Search, RefreshCw, Plus, Edit3, Power, X } from 'lucide-react';
 import type { SupplierDto } from '../../../types/warehouse';
+import BookPagination from '../../common/BookPagination';
 import styles from '../../../pages/WarehouseLogisticsPage.module.css';
 
 interface SupplierSectionProps {
@@ -100,6 +101,12 @@ export const SupplierSection: React.FC<SupplierSectionProps> = ({
     setSupplierForm,
     handleSaveSupplier,
 }) => {
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
+
+    const safePage = Math.min(page, Math.max(1, Math.ceil(suppliers.length / pageSize)));
+    const pagedSuppliers = suppliers.slice((safePage - 1) * pageSize, safePage * pageSize);
+
     return (
         <>
             <table className={styles.dataTable}>
@@ -115,14 +122,14 @@ export const SupplierSection: React.FC<SupplierSectionProps> = ({
                     </tr>
                 </thead>
                 <tbody>
-                    {suppliers.length === 0 ? (
+                    {pagedSuppliers.length === 0 ? (
                         <tr>
                             <td colSpan={7} className={styles.emptyState}>
                                 Không tìm thấy Nhà cung cấp nào khớp bộ lọc.
                             </td>
                         </tr>
                     ) : (
-                        suppliers.map((s) => (
+                        pagedSuppliers.map((s) => (
                             <tr key={s.id}>
                                 <td>
                                     <span className={styles.codeChip}>SUP-{s.id}</span>
@@ -178,6 +185,20 @@ export const SupplierSection: React.FC<SupplierSectionProps> = ({
                     )}
                 </tbody>
             </table>
+
+            <BookPagination
+                variant="admin"
+                page={safePage}
+                pageSize={pageSize}
+                totalCount={suppliers.length}
+                pageSizes={[5, 10, 20]}
+                itemLabel="nhà cung cấp"
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                }}
+            />
 
             {isSupplierModalOpen && (
                 <div className={styles.overlay}>

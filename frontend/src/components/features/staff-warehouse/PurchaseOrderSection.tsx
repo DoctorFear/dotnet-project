@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Search, RefreshCw, Plus, Eye, CheckCircle2, XCircle, X, Edit3, Send } from 'lucide-react';
 import type {
     PurchaseOrderDto,
     SupplierDto,
     SimpleBookOption,
 } from '../../../types/warehouse';
+import BookPagination from '../../common/BookPagination';
 import styles from '../../../pages/WarehouseLogisticsPage.module.css';
 
 interface PurchaseOrderSectionProps {
@@ -130,6 +131,15 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
     cancelReasonText,
     handleConfirmCancelPo,
 }) => {
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
+
+    const safePage = Math.min(page, Math.max(1, Math.ceil(purchaseOrders.length / pageSize)));
+    const pagedPurchaseOrders = purchaseOrders.slice(
+        (safePage - 1) * pageSize,
+        safePage * pageSize
+    );
+
     return (
         <>
             <table className={styles.dataTable}>
@@ -145,14 +155,14 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                     </tr>
                 </thead>
                 <tbody>
-                    {purchaseOrders.length === 0 ? (
+                    {pagedPurchaseOrders.length === 0 ? (
                         <tr>
                             <td colSpan={7} className={styles.emptyState}>
                                 Chưa có phiếu nhập kho nào. Hãy bấm "+ Lập Phiếu nhập kho mới" để tạo phiếu!
                             </td>
                         </tr>
                     ) : (
-                        purchaseOrders.map((po) => (
+                        pagedPurchaseOrders.map((po) => (
                             <tr key={po.id}>
                                 <td>
                                     <span className={styles.codeChip}>{po.code}</span>
@@ -253,6 +263,20 @@ export const PurchaseOrderSection: React.FC<PurchaseOrderSectionProps> = ({
                     )}
                 </tbody>
             </table>
+
+            <BookPagination
+                variant="admin"
+                page={safePage}
+                pageSize={pageSize}
+                totalCount={purchaseOrders.length}
+                pageSizes={[5, 10, 20]}
+                itemLabel="phiếu nhập"
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                }}
+            />
 
             {/* Modal Lập Phiếu nhập kho */}
             {isCreatePoModalOpen && (

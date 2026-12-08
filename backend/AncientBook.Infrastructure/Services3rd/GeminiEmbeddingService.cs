@@ -20,11 +20,25 @@ namespace AncientBook.Infrastructure.Services
         private const int EmbeddingDimensions = 768;
         private readonly HttpClient _httpClient;
         private readonly string _apiKey;
+        private readonly bool _localLlmEnabled;
+        private readonly string _localLlmBaseUrl;
+        private readonly string _localLlmModel;
+        private readonly int _localLlmTimeoutSeconds;
 
         public GeminiEmbeddingService(HttpClient httpClient, IConfiguration configuration)
         {
             _httpClient = httpClient;
             _apiKey = configuration["Gemini:ApiKey"] ?? string.Empty;
+            _localLlmEnabled = !bool.TryParse(configuration["LocalLlm:Enabled"], out var enabled) || enabled;
+            _localLlmBaseUrl = string.IsNullOrWhiteSpace(configuration["LocalLlm:BaseUrl"])
+                ? "http://localhost:11434"
+                : configuration["LocalLlm:BaseUrl"]!.TrimEnd('/');
+            _localLlmModel = string.IsNullOrWhiteSpace(configuration["LocalLlm:Model"])
+                ? "qwen2.5:3b"
+                : configuration["LocalLlm:Model"]!;
+            _localLlmTimeoutSeconds = int.TryParse(configuration["LocalLlm:TimeoutSeconds"], out var timeout) && timeout > 0
+                ? timeout
+                : 35;
         }
 
         public async Task<float[]> GetEmbeddingAsync(string text, CancellationToken ct = default)
@@ -288,44 +302,51 @@ namespace AncientBook.Infrastructure.Services
             string promptText,
             CancellationToken ct)
         {
-            // 1. Thử Local LLM (Ollama hoặc LM Studio) nếu có
-            try
+            // 1. Thử Local LLM (Ollama) nếu được bật
+            if (_localLlmEnabled)
             {
-                var localLlmUrl = "http://localhost:11434/api/generate";
-                var localPayload = new
+                try
                 {
-                    model = "llama3.2",
-                    prompt = promptText,
-                    stream = false
-                };
-
-                using var localContent = new StringContent(
-                    JsonSerializer.Serialize(localPayload),
-                    Encoding.UTF8,
-                    "application/json"
-                );
-
-                using var localCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                localCts.CancelAfter(TimeSpan.FromSeconds(10));
-
-                var localResp = await _httpClient.PostAsync(localLlmUrl, localContent, localCts.Token);
-                if (localResp.IsSuccessStatusCode)
-                {
-                    var localStr = await localResp.Content.ReadAsStringAsync(localCts.Token);
-                    using var localDoc = JsonDocument.Parse(localStr);
-                    if (localDoc.RootElement.TryGetProperty("response", out var respProp))
+                    var localLlmUrl = $"{_localLlmBaseUrl}/api/generate";
+                    var localPayload = new
                     {
-                        var ans = respProp.GetString();
-                        if (!string.IsNullOrWhiteSpace(ans))
+                        model = _localLlmModel,
+                        prompt = promptText,
+                        stream = false
+                    };
+
+                    using var localContent = new StringContent(
+                        JsonSerializer.Serialize(localPayload),
+                        Encoding.UTF8,
+                        "application/json"
+                    );
+
+                    using var localCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    localCts.CancelAfter(TimeSpan.FromSeconds(_localLlmTimeoutSeconds));
+
+                    var localResp = await _httpClient.PostAsync(localLlmUrl, localContent, localCts.Token);
+                    var localStr = await localResp.Content.ReadAsStringAsync(localCts.Token);
+                    if (localResp.IsSuccessStatusCode)
+                    {
+                        using var localDoc = JsonDocument.Parse(localStr);
+                        if (localDoc.RootElement.TryGetProperty("response", out var respProp))
                         {
-                            return $"{ans}\n\n*(⚡ Trả lời tự động qua Local LLM Fallback (Ollama))*";
+                            var ans = respProp.GetString();
+                            if (!string.IsNullOrWhiteSpace(ans))
+                            {
+                                return $"{ans}\n\n*(⚡ Trả lời tự động qua Local LLM Fallback (Ollama - {_localLlmModel}))*";
+                            }
                         }
                     }
+                    else
+                    {
+                        Console.WriteLine($"[LocalLlmFallback] Ollama failed ({(int)localResp.StatusCode}) at {localLlmUrl} with model '{_localLlmModel}': {localStr}");
+                    }
                 }
-            }
-            catch
-            {
-                // Local LLM không khả dụng
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[LocalLlmFallback] Ollama exception ({_localLlmBaseUrl}, model '{_localLlmModel}'): {ex.Message}");
+                }
             }
 
             // 2. Fallback dựa trên trích dẫn của sách
