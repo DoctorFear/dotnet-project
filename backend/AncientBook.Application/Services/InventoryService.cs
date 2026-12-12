@@ -212,10 +212,12 @@ namespace AncientBook.Application.Services
                 await _stockAlertRepository.SaveChangesAsync();
             }
 
-            return await GetActiveAlertsAsync();
+            return await BuildActiveAlertDtosAsync();
         }
 
-        public async Task<List<StockAlertDto>> GetActiveAlertsAsync()
+        public Task<List<StockAlertDto>> GetActiveAlertsAsync() => CheckAndGenerateStockAlertsAsync();
+
+        private async Task<List<StockAlertDto>> BuildActiveAlertDtosAsync()
         {
             var alerts = await _stockAlertRepository.GetActiveAlertsAsync();
             var books = await _bookRepository.GetAllAsync();
