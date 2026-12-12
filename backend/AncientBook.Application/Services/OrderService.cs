@@ -85,30 +85,8 @@ namespace AncientBook.Application.Services
 
             if (order.Status == OrderStatus.ReturnApproved && newStatus == OrderStatus.Returned)
             {
-                var prevStatus = order.Status;
-                order.Status = OrderStatus.Returned;
-                order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
-                order.UpdatedBy = string.IsNullOrWhiteSpace(updatedBy) ? "Admin" : updatedBy;
-                var returnActorId = int.TryParse(updatedBy, out var parsedReturnActorId) ? parsedReturnActorId : (int?)null;
-
-                foreach (var item in order.OrderItems.Where(i => i.PurchaseType == PurchaseType.Physical))
-                {
-                    await _inventoryRepository.IncreaseStockAsync(item.BookId, item.Quantity);
-                }
-
-                WorkflowSupport.StatusHistory(_workflow, order, prevStatus, order.UpdatedBy,
-                    "Admin/Staff xác nhận hoàn trả thành công.");
-                WorkflowSupport.Audit(_workflow, "OrderReturnedByAdmin", "Order", orderId,
-                    new { Status = prevStatus }, new { order.Status }, returnActorId,
-                    $"Admin/Staff chuyển đơn #{orderId} từ Đã duyệt hoàn trả sang Hoàn trả thành công.");
-                WorkflowSupport.Notify(_workflow,
-                    $"Đơn #{orderId} đã hoàn trả thành công.",
-                    orderId, order.UserId);
-                await _workflow.SaveChangesAsync();
-                await _loyalty.ReconcileOrderPointsAsync(orderId);
-                await transaction.CommitAsync();
-                _logger.LogInformation("Đã chuyển đơn hàng #{OrderId} sang Hoàn trả thành công.", orderId);
-                return true;
+                throw new InvalidOperationException(
+                    "Đơn hoàn trả chỉ chuyển sang Hoàn trả thành công sau khi Shipper xác nhận đã thu hồi hàng.");
             }
 
             bool hasPhysical = order.OrderItems.Any(item => item.PurchaseType == PurchaseType.Physical);
@@ -295,6 +273,7 @@ namespace AncientBook.Application.Services
 
             var previousStatus = order.Status;
             order.Status = OrderStatus.ReturnRequested;
+            order.ShipperId = null;
             order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
 
             await _orderRepository.UpdateAsync(order);
@@ -313,15 +292,19 @@ namespace AncientBook.Application.Services
                 throw new InvalidOperationException("Đơn hàng này không nằm trong trạng thái chờ duyệt hoàn trả.");
 
             var previousStatus = order.Status;
+            var previousShipperId = order.ShipperId;
             order.Status = OrderStatus.ReturnApproved;
+            // Để trống Shipper để nhân viên Staff tự chọn/điều phối Shipper thu hồi mới
+            order.ShipperId = null;
             order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
             order.UpdatedBy = adminUser;
             WorkflowSupport.StatusHistory(_workflow, order, previousStatus, adminUser,
-                "Yêu cầu hoàn trả đã được duyệt; chờ điều phối Shipper thu hồi.");
+                "Yêu cầu hoàn trả đã được duyệt; chờ nhân viên điều phối Shipper thu hồi.");
             var actorId = int.TryParse(adminUser, out var parsedActorId) ? parsedActorId : (int?)null;
             WorkflowSupport.Audit(_workflow, "ReturnApproved", "Order", orderId,
-                new { Status = previousStatus }, new { order.Status }, actorId,
-                "Chấp thuận hoàn trả; chưa hoàn kho/hoàn tiền cho đến khi thu hồi thành công.");
+                new { Status = previousStatus, ShipperId = previousShipperId },
+                new { order.Status, ShipperId = (int?)null }, actorId,
+                "Chấp thuận hoàn trả; để trống Shipper để nhân viên tự phân công và chưa hoàn kho/hoàn tiền cho đến khi thu hồi thành công.");
             WorkflowSupport.Notify(_workflow,
                 $"Yêu cầu hoàn trả đơn #{orderId} đã được duyệt. Shipper sẽ được điều phối đến thu hồi sách.",
                 orderId, order.UserId);

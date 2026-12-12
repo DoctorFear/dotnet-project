@@ -1,5 +1,9 @@
+using System.IO.Compression;
+using System.Security;
+using System.Text;
 using AncientBook.Domain.Entities;
 using AncientBook.Domain.Enums;
+using AncientBook.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace AncientBook.Infrastructure.Persistence;
@@ -7,7 +11,7 @@ namespace AncientBook.Infrastructure.Persistence;
 public static class BookCatalogSeeder
 {
     // Bổ sung danh mục, nhà xuất bản và sách mẫu còn thiếu
-    public static async Task SeedAsync(ApplicationDbContext context)
+    public static async Task SeedAsync(ApplicationDbContext context, ITtsAudioService? ttsAudioService = null)
     {
         await SeedInitialCatalogAsync(context);
         await RepairBrokenSeedCoversAsync(context);
@@ -21,7 +25,8 @@ public static class BookCatalogSeeder
         await context.SaveChangesAsync();
 
         var remaining = Math.Max(0, 30 - await context.Books.CountAsync());
-        if (remaining == 0) return;
+        if (remaining > 0)
+        {
         var categories = await context.Categories.ToDictionaryAsync(item => item.Name, item => item.Id);
         var publishers = await context.Publishers.OrderBy(item => item.Id).ToListAsync();
         (string Title, string Author, string Category)[] samples = [
@@ -112,6 +117,9 @@ public static class BookCatalogSeeder
             remaining--;
         }
         await context.SaveChangesAsync();
+        }
+
+        await SeedEbookEditionsAndPdfsAsync(context, ttsAudioService);
     }
 
     private readonly record struct SampleBookProfile(
@@ -364,101 +372,202 @@ public static class BookCatalogSeeder
 
             await context.Inventories.AddRangeAsync(inventories);
             await context.SaveChangesAsync();
+        }
+    }
 
-            var ebookBooks = await context.Books
-                .Where(b => b.IsEBookAvailable)
-                .OrderBy(b => b.Id)
-                .ToListAsync();
+    private static async Task SeedEbookEditionsAndPdfsAsync(ApplicationDbContext context, ITtsAudioService? ttsAudioService = null)
+    {
+        var ebookBooks = await context.Books
+            .Where(b => b.IsEBookAvailable)
+            .OrderBy(b => b.Id)
+            .Take(12)
+            .ToListAsync();
 
-            if (ebookBooks.Count == 0) return;
+        if (ebookBooks.Count == 0) return;
 
-            var existingBookIds = await context.EbookEditions
-                .Select(e => e.BookId)
-                .Distinct()
-                .ToListAsync();
+        var existingEditionsByBook = await context.EbookEditions
+            .GroupBy(e => e.BookId)
+            .ToDictionaryAsync(g => g.Key, g => g.OrderBy(e => e.Id).First());
 
-            var now = TimeZoneHelper.GetVietnamTime();
+        var now = TimeZoneHelper.GetVietnamTime();
 
-            var seedPdfDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "ebooks");
-            Directory.CreateDirectory(seedPdfDir);
+        var seedPdfDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "ebooks");
+        Directory.CreateDirectory(seedPdfDir);
+        var seedAudioDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "tts-audio");
+        Directory.CreateDirectory(seedAudioDir);
+        bool ttsServerAvailable = ttsAudioService != null;
 
-            foreach (var book in ebookBooks)
+        async Task PopulateSegmentAudioAsync(BookTtsSegment seg)
+        {
+            var voices = new (string Lang, string Gender, Action<string> Setter, Func<string> Getter)[]
             {
-                if (existingBookIds.Contains(book.Id)) continue;
+                ("vi", "female", u => { seg.AudioUrlViFemale = u; seg.AudioUrlFemale = u; }, () => seg.AudioUrlViFemale),
+                ("vi", "male", u => { seg.AudioUrlViMale = u; seg.AudioUrlMale = u; }, () => seg.AudioUrlViMale),
+                ("en", "female", u => seg.AudioUrlEnFemale = u, () => seg.AudioUrlEnFemale),
+                ("en", "male", u => seg.AudioUrlEnMale = u, () => seg.AudioUrlEnMale),
+            };
 
-                var edition = new EbookEdition
+            foreach (var (lang, gender, setter, getter) in voices)
+            {
+                var current = getter();
+                var fileName = $"ed_{seg.EditionId}_p{seg.PageNumber}_s{seg.SegmentIndex}_{lang}_{gender}.mp3";
+                var filePath = Path.Combine(seedAudioDir, fileName);
+                var publicUrl = $"/tts-audio/{fileName}";
+
+                if (File.Exists(filePath) && new FileInfo(filePath).Length > 0)
                 {
-                    BookId = book.Id,
-                    FileTitle = $"{book.Isbn}.pdf",
-                    Format = EbookFormat.Pdf,
-                    DropboxPath = $"/ebooks/{book.Isbn}.pdf",
-                    FileSizeBytes = 1_048_576,
-                    TotalPages = 4,
-                    PresetType = EbookPresetType.PdfStandard,
-                    Status = EditionPublishStatus.Published,
-                    PublishedAt = now,
-                    IsTtsEnabled = true,
-                    CreatedBy = "BookCatalogSeeder"
-                };
+                    if (current != publicUrl) setter(publicUrl);
+                    continue;
+                }
 
-                context.EbookEditions.Add(edition);
-                await context.SaveChangesAsync();
-
-                var segments = new List<BookTtsSegment>
+                if (ttsServerAvailable && !string.IsNullOrWhiteSpace(seg.TextContent))
                 {
-                    new()
+                    try
                     {
-                        EditionId = edition.Id,
-                        PageNumber = 1,
-                        SegmentIndex = 0,
-                        TextContent = $"{book.Title} — Tác giả: {book.Author}.",
-                        CreatedAt = now
-                    },
-                    new()
-                    {
-                        EditionId = edition.Id,
-                        PageNumber = 1,
-                        SegmentIndex = 1,
-                        TextContent = book.Description ?? $"Giới thiệu nội dung tác phẩm {book.Title}.",
-                        CreatedAt = now
-                    },
-                    new()
-                    {
-                        EditionId = edition.Id,
-                        PageNumber = 2,
-                        SegmentIndex = 0,
-                        TextContent = $"Chương I: Bối cảnh và khởi đầu của {book.Title}. Người đọc có thể nhấp vào từng đoạn văn để kích hoạt giọng đọc AI hoặc bôi đen văn bản để hỏi trợ lý Copilot.",
-                        CreatedAt = now
-                    },
-                    new()
-                    {
-                        EditionId = edition.Id,
-                        PageNumber = 2,
-                        SegmentIndex = 1,
-                        TextContent = "Từng trang sách được chia thành các khối văn bản độc lập giúp đồng bộ hóa âm thanh và trích dẫn ngữ cảnh chính xác theo số trang.",
-                        CreatedAt = now
-                    },
-                    new()
-                    {
-                        EditionId = edition.Id,
-                        PageNumber = 3,
-                        SegmentIndex = 0,
-                        TextContent = $"Chương II: Những luận điểm và giá trị cốt lõi trong {book.Title}.",
-                        CreatedAt = now
-                    },
-                    new()
-                    {
-                        EditionId = edition.Id,
-                        PageNumber = 4,
-                        SegmentIndex = 0,
-                        TextContent = $"Tổng kết tác phẩm {book.Title}. Cảm ơn bạn đã đọc sách tại ancientBOOK.",
-                        CreatedAt = now
+                        var bytes = await ttsAudioService!.SynthesizeSpeechAsync(seg.TextContent, gender, lang);
+                        if (bytes.Length > 0)
+                        {
+                            await File.WriteAllBytesAsync(filePath, bytes);
+                            setter(publicUrl);
+                            continue;
+                        }
                     }
-                };
-
-                context.BookTtsSegments.AddRange(segments);
-                await context.SaveChangesAsync();
+                    catch
+                    {
+                        // Nếu TTS server chưa chạy, dừng gọi tiếp để không làm chậm khởi động
+                        ttsServerAvailable = false;
+                    }
+                }
             }
+        }
+
+        for (int index = 0; index < ebookBooks.Count; index++)
+        {
+            var book = ebookBooks[index];
+            var useEpub = index % 2 == 0;
+            var targetFormat = useEpub ? EbookFormat.Epub : EbookFormat.Pdf;
+            var targetPreset = useEpub ? EbookPresetType.EpubStandard : EbookPresetType.PdfStandard;
+            var targetFileName = useEpub ? $"{book.Isbn}.epub" : $"{book.Isbn}.pdf";
+            var targetDropboxPath = $"/ebooks/{targetFileName}";
+            var targetFilePath = Path.Combine(seedPdfDir, targetFileName);
+
+            if (!File.Exists(targetFilePath))
+            {
+                var fileBytes = useEpub
+                    ? CreateSampleEpubBytes(book.Title, book.Author, book.Isbn, 4)
+                    : CreateSamplePdfBytes(book.Title, book.Author, book.Isbn, 4);
+                await File.WriteAllBytesAsync(targetFilePath, fileBytes);
+            }
+
+            if (existingEditionsByBook.TryGetValue(book.Id, out var existingEdition))
+            {
+                if (existingEdition.CreatedBy == "BookCatalogSeeder" &&
+                    (existingEdition.Format != targetFormat || existingEdition.DropboxPath != targetDropboxPath))
+                {
+                    existingEdition.FileTitle = targetFileName;
+                    existingEdition.Format = targetFormat;
+                    existingEdition.PresetType = targetPreset;
+                    existingEdition.DropboxPath = targetDropboxPath;
+                    existingEdition.FileSizeBytes = new FileInfo(targetFilePath).Length;
+                    await context.SaveChangesAsync();
+                }
+
+                // Bổ sung hoặc cập nhật giọng đọc thật từ TTS server cho các đoạn chưa có file MP3
+                if (existingEdition.CreatedBy == "BookCatalogSeeder" && ttsServerAvailable)
+                {
+                    var existingSegments = await context.BookTtsSegments
+                        .Where(s => s.EditionId == existingEdition.Id &&
+                            (string.IsNullOrEmpty(s.AudioUrlViFemale) || s.AudioUrlViFemale.StartsWith("/tts-audio/sample-")))
+                        .ToListAsync();
+                    if (existingSegments.Count > 0)
+                    {
+                        foreach (var seg in existingSegments)
+                        {
+                            await PopulateSegmentAudioAsync(seg);
+                        }
+                        await context.SaveChangesAsync();
+                    }
+                }
+                continue;
+            }
+
+            var edition = new EbookEdition
+            {
+                BookId = book.Id,
+                FileTitle = targetFileName,
+                Format = targetFormat,
+                DropboxPath = targetDropboxPath,
+                FileSizeBytes = new FileInfo(targetFilePath).Length,
+                TotalPages = 4,
+                PresetType = targetPreset,
+                Status = EditionPublishStatus.Published,
+                PublishedAt = now,
+                IsTtsEnabled = true,
+                CreatedBy = "BookCatalogSeeder"
+            };
+
+            context.EbookEditions.Add(edition);
+            await context.SaveChangesAsync();
+
+            var segments = new List<BookTtsSegment>
+            {
+                new()
+                {
+                    EditionId = edition.Id,
+                    PageNumber = 1,
+                    SegmentIndex = 0,
+                    TextContent = $"{book.Title} — Tác giả: {book.Author}.",
+                    CreatedAt = now
+                },
+                new()
+                {
+                    EditionId = edition.Id,
+                    PageNumber = 1,
+                    SegmentIndex = 1,
+                    TextContent = book.Description ?? $"Giới thiệu nội dung tác phẩm {book.Title}.",
+                    CreatedAt = now
+                },
+                new()
+                {
+                    EditionId = edition.Id,
+                    PageNumber = 2,
+                    SegmentIndex = 0,
+                    TextContent = $"Chương I: Bối cảnh và khởi đầu của {book.Title}. Người đọc có thể nhấp vào từng đoạn văn để kích hoạt giọng đọc AI hoặc bôi đen văn bản để hỏi trợ lý Copilot.",
+                    CreatedAt = now
+                },
+                new()
+                {
+                    EditionId = edition.Id,
+                    PageNumber = 2,
+                    SegmentIndex = 1,
+                    TextContent = "Từng trang sách được chia thành các khối văn bản độc lập giúp đồng bộ hóa âm thanh và trích dẫn ngữ cảnh chính xác theo số trang.",
+                    CreatedAt = now
+                },
+                new()
+                {
+                    EditionId = edition.Id,
+                    PageNumber = 3,
+                    SegmentIndex = 0,
+                    TextContent = $"Chương II: Những luận điểm và giá trị cốt lõi trong {book.Title}.",
+                    CreatedAt = now
+                },
+                new()
+                {
+                    EditionId = edition.Id,
+                    PageNumber = 4,
+                    SegmentIndex = 0,
+                    TextContent = $"Tổng kết tác phẩm {book.Title}. Cảm ơn bạn đã đọc sách tại ancientBOOK.",
+                    CreatedAt = now
+                }
+            };
+
+            foreach (var seg in segments)
+            {
+                await PopulateSegmentAudioAsync(seg);
+            }
+
+            context.BookTtsSegments.AddRange(segments);
+            await context.SaveChangesAsync();
         }
     }
 
@@ -523,6 +632,144 @@ public static class BookCatalogSeeder
 
         sb.Append($"trailer\n<< /Size {offsets.Count} /Root 1 0 R >>\nstartxref\n{xrefOffset}\n%%EOF");
         return System.Text.Encoding.ASCII.GetBytes(sb.ToString());
+    }
+
+    private static byte[] CreateSampleEpubBytes(string title, string author, string isbn, int chapterCount)
+    {
+        var safeTitle = SecurityElement.Escape(title) ?? "AncientBook";
+        var safeAuthor = SecurityElement.Escape(author) ?? "Unknown";
+        var safeIsbn = SecurityElement.Escape(isbn) ?? "0000000000";
+
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            static void WriteEntry(ZipArchive archive, string path, string content, CompressionLevel level = CompressionLevel.Optimal)
+            {
+                var entry = archive.CreateEntry(path, level);
+                using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                writer.Write(content);
+            }
+
+            // 1. mimetype phải là entry đầu tiên và không nén theo chuẩn EPUB
+            WriteEntry(zip, "mimetype", "application/epub+zip", CompressionLevel.NoCompression);
+
+            // 2. META-INF/container.xml
+            WriteEntry(zip, "META-INF/container.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles>
+                    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+                  </rootfiles>
+                </container>
+                """);
+
+            var manifestItems = new StringBuilder();
+            var spineItems = new StringBuilder();
+            var navPoints = new StringBuilder();
+
+            for (int i = 1; i <= chapterCount; i++)
+            {
+                var id = $"chapter{i}";
+                var file = $"{id}.xhtml";
+                manifestItems.AppendLine($"""    <item id="{id}" href="{file}" media-type="application/xhtml+xml"/>""");
+                spineItems.AppendLine($"""    <itemref idref="{id}"/>""");
+                navPoints.AppendLine(
+                    $"""
+                        <navPoint id="navPoint-{i}" playOrder="{i}">
+                          <navLabel><text>Chương {i}</text></navLabel>
+                          <content src="{file}"/>
+                        </navPoint>
+                    """);
+
+                WriteEntry(zip, $"OEBPS/{file}",
+                    $"""
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <!DOCTYPE html>
+                    <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="vi" lang="vi">
+                    <head>
+                      <meta charset="UTF-8"/>
+                      <title>{safeTitle} - Chương {i}</title>
+                    </head>
+                    <body>
+                      <h1>{safeTitle}</h1>
+                      <h2>Chương {i}</h2>
+                      <p>Tác giả: {safeAuthor} | ISBN: {safeIsbn}</p>
+                      <p>Đây là nội dung mẫu EPUB cho chương {i} trong hệ thống ancientBOOK.</p>
+                    </body>
+                    </html>
+                    """);
+            }
+
+            // 3. OEBPS/toc.ncx
+            WriteEntry(zip, "OEBPS/toc.ncx",
+                $"""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+                  <head>
+                    <meta name="dtb:uid" content="urn:isbn:{safeIsbn}"/>
+                  </head>
+                  <docTitle><text>{safeTitle}</text></docTitle>
+                  <navMap>
+                {navPoints}  </navMap>
+                </ncx>
+                """);
+
+            // 4. OEBPS/content.opf
+            WriteEntry(zip, "OEBPS/content.opf",
+                $"""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="BookId" version="2.0">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>{safeTitle}</dc:title>
+                    <dc:creator>{safeAuthor}</dc:creator>
+                    <dc:identifier id="BookId">urn:isbn:{safeIsbn}</dc:identifier>
+                    <dc:language>vi</dc:language>
+                  </metadata>
+                  <manifest>
+                    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+                {manifestItems}  </manifest>
+                  <spine toc="ncx">
+                {spineItems}  </spine>
+                </package>
+                """);
+        }
+
+        return ms.ToArray();
+    }
+
+    private static byte[] CreateSampleWavBytes(double frequencyHz)
+    {
+        const int sampleRate = 8000;
+        const int durationMs = 600;
+        int numSamples = sampleRate * durationMs / 1000;
+        int dataSize = numSamples * 2;
+        using var ms = new MemoryStream(44 + dataSize);
+        using var bw = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true);
+
+        bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+        bw.Write(36 + dataSize);
+        bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+        bw.Write(Encoding.ASCII.GetBytes("fmt "));
+        bw.Write(16);
+        bw.Write((short)1); // PCM
+        bw.Write((short)1); // Mono
+        bw.Write(sampleRate);
+        bw.Write(sampleRate * 2);
+        bw.Write((short)2);
+        bw.Write((short)16);
+        bw.Write(Encoding.ASCII.GetBytes("data"));
+        bw.Write(dataSize);
+
+        for (int i = 0; i < numSamples; i++)
+        {
+            double env = i < 400 ? i / 400.0 : (i > numSamples - 400 ? (numSamples - i) / 400.0 : 1.0);
+            short sample = (short)(Math.Sin(2 * Math.PI * frequencyHz * i / sampleRate) * 2000 * env);
+            bw.Write(sample);
+        }
+
+        bw.Flush();
+        return ms.ToArray();
     }
 
     private static async Task RepairBrokenSeedCoversAsync(ApplicationDbContext context)

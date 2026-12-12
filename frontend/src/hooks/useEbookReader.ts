@@ -225,9 +225,9 @@ export const useEbookReader = (
         }
     }, [edition?.editionId, leftPage, rightPage, loadSegmentsForPage]);
 
-    // Khi chuyển sang chế độ Cuộn (scroll), tự động tải toàn bộ các trang còn lại
+    // Khi chuyển sang chế độ Cuộn (scroll) hoặc PDF (pdf-native), tự động tải toàn bộ các trang còn lại
     useEffect(() => {
-        if (readingMode !== 'scroll' || !edition?.editionId) return;
+        if ((readingMode !== 'scroll' && readingMode !== 'pdf-native') || !edition?.editionId) return;
         const edId = Number(edition.editionId);
         if (Number.isNaN(edId) || edId <= 0) return;
 
@@ -444,7 +444,9 @@ export const useEbookReader = (
         const targetPages =
             readingMode === 'spread'
                 ? ([currentLeftPageData, currentRightPageData].filter(Boolean) as ReaderPageItem[])
-                : ([currentLeftPageData].filter(Boolean) as ReaderPageItem[]);
+                : readingMode === 'pdf-native'
+                    ? pages.filter((p) => p.pageNumber >= leftPage && (p.segments?.length ?? 0) > 0)
+                    : ([currentLeftPageData].filter(Boolean) as ReaderPageItem[]);
 
         if (targetPages.length === 0) {
             showToast('Không có nội dung văn bản để đọc.');
@@ -727,7 +729,23 @@ export const useEbookReader = (
     }, []);
 
     const isPdf = edition?.format === 'Pdf' || readingMode === 'pdf-native';
-    const ttsEnabled = edition ? Boolean(edition.ttsEnabled) : true;
+    const hasAudioSamples = useMemo(
+        () =>
+            pages.some((p) =>
+                p.segments?.some((s) =>
+                    Boolean(
+                        s.audioUrlViFemale ||
+                            s.audioUrlViMale ||
+                            s.audioUrlEnFemale ||
+                            s.audioUrlEnMale ||
+                            s.audioUrlFemale ||
+                            s.audioUrlMale
+                    )
+                )
+            ),
+        [pages]
+    );
+    const ttsEnabled = edition ? Boolean(edition.ttsEnabled) || hasAudioSamples : true;
 
     return {
         // Book Meta

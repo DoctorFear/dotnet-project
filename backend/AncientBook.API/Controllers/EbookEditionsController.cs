@@ -103,9 +103,9 @@ namespace AncientBook.API.Controllers
             int totalEmbeddings = await _context.BookEmbeddings.CountAsync(e => e.EditionId == edition.Id, ct);
 
             // Cấu hình tính năng:
-            // - Nhóm 1 (EpubStandard) & Nhóm 2 (PdfStandard): Hỗ trợ TTS nếu đã bật/sinh audio.
-            // - Nhóm 3 (ScannedBook): Tuyệt đối KHÔNG áp dụng TTS vì là ảnh scan nguyên bản.
-            bool effectiveTtsEnabled = (edition.PresetType != EbookPresetType.ScannedBook) && edition.IsTtsEnabled;
+            // Nhóm 1 (EpubStandard): Hỗ trợ TTS + AI cho cả PDF và EPUB.
+            // Nhóm 2 (PdfStandard): Chỉ hỗ trợ AI, không TTS. Nhóm 3 (ScannedBook): Không AI, không TTS.
+            bool effectiveTtsEnabled = (edition.PresetType == EbookPresetType.EpubStandard) && edition.IsTtsEnabled;
 
             var dto = new EbookEditionDetailDto
             {
@@ -165,9 +165,9 @@ namespace AncientBook.API.Controllers
             int totalEmbeddings = await _context.BookEmbeddings.CountAsync(e => e.EditionId == edition.Id, ct);
 
             // Cấu hình tính năng:
-            // - Nhóm 1 (EpubStandard) & Nhóm 2 (PdfStandard): Hỗ trợ TTS nếu đã bật/sinh audio.
-            // - Nhóm 3 (ScannedBook): Tuyệt đối KHÔNG áp dụng TTS vì là ảnh scan nguyên bản.
-            bool effectiveTtsEnabled = (edition.PresetType != EbookPresetType.ScannedBook) && edition.IsTtsEnabled;
+            // Nhóm 1 (EpubStandard): Hỗ trợ TTS + AI cho cả PDF và EPUB.
+            // Nhóm 2 (PdfStandard): Chỉ hỗ trợ AI, không TTS. Nhóm 3 (ScannedBook): Không AI, không TTS.
+            bool effectiveTtsEnabled = (edition.PresetType == EbookPresetType.EpubStandard) && edition.IsTtsEnabled;
 
             var dto = new EbookEditionDetailDto
             {
@@ -311,9 +311,7 @@ namespace AncientBook.API.Controllers
             // =========================================================================
             string dropboxPath = await _fileStorageService.SaveEbookAsync(file, "ebooks");
 
-            var suggestedPresetType = format == EbookFormat.Epub
-                ? EbookPresetType.EpubStandard
-                : EbookPresetType.PdfStandard;
+            var suggestedPresetType = EbookPresetType.EpubStandard;
 
             var edition = new EbookEdition
             {
@@ -385,7 +383,7 @@ namespace AncientBook.API.Controllers
 
             var oldPreset = edition.PresetType.ToString();
             edition.PresetType = request.PresetType;
-            if (request.PresetType == EbookPresetType.ScannedBook)
+            if (request.PresetType != EbookPresetType.EpubStandard)
             {
                 edition.IsTtsEnabled = false;
             }

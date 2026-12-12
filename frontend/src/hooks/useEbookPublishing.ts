@@ -195,7 +195,7 @@ export const useEbookPublishing = (onChanged?: () => void) => {
         }
 
         const format: EbookFormatType = extension === 'epub' ? 'Epub' : 'Pdf';
-        const suggestedPreset: EbookPresetEnum = format === 'Epub' ? 1 : 2;
+        const suggestedPreset: EbookPresetEnum = 1;
 
         setDraft(current => ({
             ...current,
@@ -409,7 +409,7 @@ export const useEbookPublishing = (onChanged?: () => void) => {
         }
 
         if (draft.presetType !== 1) {
-            setError('Theo quy chuẩn phân loại, Giọng đọc số chỉ áp dụng cho Nhóm Văn học.');
+            setError('Chỉ nhóm cấu hình "Trợ lý AI + Giọng đọc số" mới hỗ trợ tạo giọng đọc.');
             return;
         }
 

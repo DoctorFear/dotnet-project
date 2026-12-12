@@ -1,6 +1,7 @@
 ﻿using AncientBook.Application.Interfaces;
 using AncientBook.Domain.Entities;
 using AncientBook.Domain.Enums;
+using AncientBook.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -10,11 +11,11 @@ namespace AncientBook.Infrastructure.Persistence
 {
     public static class DatabaseSeeder
     {
-        public static async Task SeedAsync(ApplicationDbContext context, IPasswordHasher passwordHasher)
+        public static async Task SeedAsync(ApplicationDbContext context, IPasswordHasher passwordHasher, ITtsAudioService? ttsAudioService = null)
         {
             await MembershipTierSeeder.SeedAsync(context);
             await FailureReasonSeeder.SeedAsync(context);
-            await BookCatalogSeeder.SeedAsync(context);
+            await BookCatalogSeeder.SeedAsync(context, ttsAudioService);
 
             int? bronzeTierId = await context.MembershipTiers
                 .Where(t => t.TierName == "Đồng")

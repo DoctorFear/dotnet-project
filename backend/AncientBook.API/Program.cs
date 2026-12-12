@@ -277,11 +277,12 @@ using (var scope = app.Services.CreateScope())
     {
         var context = services.GetRequiredService<ApplicationDbContext>();
         var passwordHasher = services.GetRequiredService<IPasswordHasher>();
+        var ttsAudioService = services.GetService<ITtsAudioService>();
 
         await context.Database.MigrateAsync();
 
         // Thực thi seed
-        await DatabaseSeeder.SeedAsync(context, passwordHasher);
+        await DatabaseSeeder.SeedAsync(context, passwordHasher, ttsAudioService);
         if (app.Environment.IsDevelopment()) await OrderSeeder.SeedAsync(context, passwordHasher);
         await ReviewAggregateSeeder.ReconcileAsync(context);
     }

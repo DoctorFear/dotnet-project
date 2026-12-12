@@ -10,12 +10,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AncientBook.Application.Services
 {
+    public sealed record ShipperAssignmentResult(bool Success, bool Reassigned, bool Unchanged, string Message);
+
     public interface IShipperService
     {
         Task<List<ShipperDto>> GetAllShippersAsync(string? status = null, string? area = null);
         Task<ShipperDto?> GetShipperByIdAsync(int id);
         Task<List<PhysicalOrderSummaryDto>> GetOrdersByShipperAsync(int shipperId);
-        Task<bool> AssignOrderToShipperAsync(AssignShipperDto dto, int? actorUserId = null);
+        Task<ShipperAssignmentResult> AssignOrderToShipperAsync(AssignShipperDto dto, int? actorUserId = null);
         Task<bool> UnassignOrderAsync(int orderId, int? actorUserId = null);
         Task<bool> CreateShipperAsync(ShipperDto dto);
         Task<bool> UpdateShipperAsync(int id, ShipperDto dto);
@@ -142,14 +144,15 @@ namespace AncientBook.Application.Services
                 }).ToList();
         }
 
-        public async Task<bool> AssignOrderToShipperAsync(AssignShipperDto dto, int? actorUserId = null)
+        public async Task<ShipperAssignmentResult> AssignOrderToShipperAsync(AssignShipperDto dto, int? actorUserId = null)
         {
             await using var transaction = await _db.BeginWorkflowTransactionAsync();
             await WorkflowSupport.LockOrderAsync(_db, dto.OrderId);
             await WorkflowSupport.LockShipperAsync(_db, dto.ShipperId);
             var order = await _db.Set<Order>().FirstOrDefaultAsync(item => item.Id == dto.OrderId);
             var shipper = await _db.Set<Shipper>().FirstOrDefaultAsync(item => item.Id == dto.ShipperId);
-            if (order == null || shipper == null) return false;
+            if (order == null || shipper == null)
+                return new ShipperAssignmentResult(false, false, false, "Không tìm thấy Đơn hàng hoặc Shipper.");
 
             if (!string.Equals(shipper.Status, "Active", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Shipper {shipper.Name} hiện đang ở trạng thái '{shipper.Status}', không thể nhận đơn mới.");
@@ -165,13 +168,19 @@ namespace AncientBook.Application.Services
             if (order.ShipperId == dto.ShipperId)
             {
                 await transaction.CommitAsync();
-                return true;
+                return new ShipperAssignmentResult(true, false, true,
+                    $"Đơn hàng #{order.Id} hiện đã được giao cho Shipper {shipper.Name}.");
             }
 
             var previousShipperId = order.ShipperId;
+            string? previousShipperName = null;
             if (previousShipperId.HasValue)
             {
                 await WorkflowSupport.LockShipperAsync(_db, previousShipperId.Value);
+                previousShipperName = await _db.Set<Shipper>().AsNoTracking()
+                    .Where(s => s.Id == previousShipperId.Value)
+                    .Select(s => s.Name)
+                    .FirstOrDefaultAsync();
             }
 
             var activeCount = await _db.Set<Order>().CountAsync(item => item.ShipperId == dto.ShipperId
@@ -181,13 +190,21 @@ namespace AncientBook.Application.Services
 
             order.ShipperId = dto.ShipperId;
             order.UpdatedBy = actorUserId.HasValue ? $"Staff:{actorUserId}" : "Staff";
-            var actionName = previousShipperId.HasValue ? "ShipperReassigned" : "ShipperAssigned";
+            var isReassigned = previousShipperId.HasValue;
+            var actionName = isReassigned ? "ShipperReassigned" : "ShipperAssigned";
+            var notificationMessage = isReassigned
+                ? $"Đơn #{order.Id} đã được đổi Shipper từ {previousShipperName ?? $"#{previousShipperId}"} sang {shipper.Name}."
+                : $"Đơn #{order.Id} đã được giao cho Shipper {shipper.Name}.";
             WorkflowSupport.Audit(_db, actionName, "Order", order.Id,
                 new { ShipperId = previousShipperId, order.Status },
                 new { order.ShipperId, ShipperName = shipper.Name, order.Status, Reason = dto.Reason?.Trim() }, actorUserId);
+            WorkflowSupport.Notify(_db, notificationMessage, order.Id);
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
-            return true;
+            var responseMessage = isReassigned
+                ? $"Đã đổi Shipper đơn hàng #{order.Id} sang {shipper.Name} thành công."
+                : $"Đã giao đơn hàng #{order.Id} cho Shipper {shipper.Name} thành công.";
+            return new ShipperAssignmentResult(true, isReassigned, false, responseMessage);
         }
 
         public async Task<bool> UnassignOrderAsync(int orderId, int? actorUserId = null)
@@ -211,6 +228,7 @@ namespace AncientBook.Application.Services
             WorkflowSupport.Audit(_db, "ShipperUnassigned", "Order", order.Id,
                 new { ShipperId = previousShipperId, order.Status },
                 new { ShipperId = (int?)null, order.Status }, actorUserId);
+            WorkflowSupport.Notify(_db, $"Đơn #{order.Id} đã hủy phân công Shipper.", order.Id);
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
             return true;
@@ -280,9 +298,9 @@ namespace AncientBook.Application.Services
 
         private static bool IsOrderActiveWithShipper(Order order)
         {
-            return order.Status != OrderStatus.Completed
-                && order.Status != OrderStatus.Failed
-                && order.Status != OrderStatus.Returned;
+            return order.Status is OrderStatus.Prepared
+                or OrderStatus.Shipping
+                or OrderStatus.ReturnApproved;
         }
     }
 }

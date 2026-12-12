@@ -75,9 +75,9 @@ namespace AncientBook.API.Controllers
         {
             try
             {
-                var success = await _shipperService.AssignOrderToShipperAsync(dto, CurrentUserId());
-                if (!success) return NotFound(new { message = "Không tìm thấy Đơn hàng hoặc Shipper." });
-                return Ok(new { message = "Phân công đơn hàng cho Shipper thành công." });
+                var result = await _shipperService.AssignOrderToShipperAsync(dto, CurrentUserId());
+                if (!result.Success) return NotFound(new { message = result.Message });
+                return Ok(new { message = result.Message, result.Reassigned, result.Unchanged });
             }
             catch (InvalidOperationException ex)
             {

@@ -27,9 +27,6 @@ export const getAllowedNextStatuses = (currentStatus: OrderStatus, order?: Order
             next.push(OrderStatus.Confirmed);
         }
     }
-    if (currentStatus === OrderStatus.ReturnApproved) {
-        next.push(OrderStatus.Returned);
-    }
     if (currentStatus !== OrderStatus.Failed) {
         next.push(OrderStatus.Failed);
     }

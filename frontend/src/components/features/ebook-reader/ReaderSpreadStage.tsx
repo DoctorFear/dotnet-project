@@ -165,6 +165,7 @@ export const ReaderSpreadStage: React.FC<Props> = ({
                     <div className={styles.pdfContainer}>
                         {pdfBlobUrl ? (
                             <iframe
+                                key={`${pdfBlobUrl}-${leftPage}`}
                                 src={`${pdfBlobUrl}#page=${leftPage}&view=FitH&toolbar=0&navpanes=0`}
                                 className={styles.pdfFrame}
                                 title="Trình xem PDF gốc"

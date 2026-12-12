@@ -56,7 +56,7 @@ namespace AncientBook.Infrastructure.Services
             if (edition == null) return false;
 
             edition.PresetType = selectedPresetType;
-            if (selectedPresetType == EbookPresetType.ScannedBook)
+            if (selectedPresetType != EbookPresetType.EpubStandard)
             {
                 edition.IsTtsEnabled = false;
             }
@@ -83,10 +83,10 @@ namespace AncientBook.Infrastructure.Services
                         fileBytes = buffer.ToArray();
                     }
 
-                    // 1a. Bóc tách từng đoạn văn bản theo trang để lưu sẵn vào DB cho E-Reader hiển thị
+                    // 1a. Bóc tách từng đoạn văn bản theo trang dựa trên định dạng tệp (PDF/EPUB) để lưu sẵn vào DB cho E-Reader hiển thị
                     using (var ttsStream = new MemoryStream(fileBytes))
                     {
-                        var extractedSegments = _ttsDocumentExtractor.ExtractSegments(ttsStream, selectedPresetType);
+                        var extractedSegments = _ttsDocumentExtractor.ExtractSegments(ttsStream, edition.Format);
                         foreach (var seg in extractedSegments)
                         {
                             if (string.IsNullOrWhiteSpace(seg.TextContent)) continue;

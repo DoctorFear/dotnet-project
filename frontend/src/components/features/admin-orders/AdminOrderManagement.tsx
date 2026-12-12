@@ -170,7 +170,7 @@ export const AdminOrderManagement: React.FC = () => {
                                                             Đã thanh toán
                                                         </span>
                                                     ) : (
-                                                        <span className={styles.statusStopped}>Chưa TT</span>
+                                                        <span className={styles.statusStopped}>Chưa thanh toán</span>
                                                     )}
                                                 </td>
                                                 <td>

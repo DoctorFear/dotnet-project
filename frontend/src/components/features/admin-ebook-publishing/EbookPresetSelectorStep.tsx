@@ -13,24 +13,21 @@ interface PresetOption {
 const presetGroups: PresetOption[] = [
     {
         value: 1,
-        title: 'Nhóm Văn học',
-        // description: 'Tác phẩm văn học thuần văn bản (EPUB). Hỗ trợ Trợ lý AI và Giọng đọc số.',
-        description: '',
-        badge: 'EPUB Chuẩn',
+        title: 'Trợ lý AI + Giọng đọc số (TTS)',
+        description: 'Áp dụng cho cả PDF & EPUB: bật đầy đủ Trợ lý AI và Giọng đọc số.',
+        badge: 'PDF / EPUB',
     },
     {
         value: 2,
-        title: 'Nhóm Học thuật',
-        // description: 'Giáo trình, tài liệu chuyên ngành, công thức (PDF). Tập trung Trợ lý AI tra cứu thuật ngữ; không áp dụng Giọng đọc số.',
-        description: '',
-        badge: 'PDF Văn bản',
+        title: 'Chỉ Trợ lý AI (Không TTS)',
+        description: 'Áp dụng cho cả PDF & EPUB: bật Trợ lý AI tra cứu nội dung, tắt Giọng đọc số.',
+        badge: 'PDF / EPUB',
     },
     {
         value: 3,
-        title: 'Nhóm Thị giác',
-        // description: 'Tư liệu cổ, bản scan nguyên gốc, sách tranh (Scan/Ảnh). Đọc nguyên bản, ngắt toàn bộ AI & Giọng đọc.',
-        description: '',
-        badge: 'Bản Scan / Tranh ảnh',
+        title: 'Đọc nguyên bản (Không AI & Không TTS)',
+        description: 'Áp dụng cho cả PDF & EPUB (hoặc bản scan): chỉ hiển thị nội dung đọc.',
+        badge: 'Đọc thường',
     },
 ];
 

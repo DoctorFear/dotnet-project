@@ -7,6 +7,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': 'http://localhost:5036',
+      '/tts-audio': 'http://localhost:5036',
       '/hubs': {
         target: 'http://localhost:5036',
         ws: true,

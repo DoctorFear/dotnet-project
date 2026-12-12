@@ -81,6 +81,7 @@ namespace AncientBook.Application.Services
             await _refundRepository.AddAsync(refund);
 
             order.Status = OrderStatus.ReturnRequested;
+            order.ShipperId = null;
             order.UpdatedAt = TimeZoneHelper.GetVietnamTime();
             await _orderRepository.UpdateAsync(order);
             await _loyalty.ReconcileOrderPointsAsync(request.OrderId);

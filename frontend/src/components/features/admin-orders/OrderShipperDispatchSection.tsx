@@ -124,6 +124,8 @@ export const OrderShipperDispatchSection: React.FC<OrderShipperDispatchProps> = 
 }) => {
     const startIdx = (dispatchPage - 1) * dispatchPageSize;
     const pagedOrders = dispatchOrders.slice(startIdx, startIdx + dispatchPageSize);
+    const selectedAssignOrder = dispatchOrders.find((o) => o.orderId === assignOrderId);
+    const isReassigningShipper = Boolean(selectedAssignOrder?.shipperId);
 
     return (
         <>
@@ -194,6 +196,13 @@ export const OrderShipperDispatchSection: React.FC<OrderShipperDispatchProps> = 
                                                 className={styles.btnTable}
                                                 onClick={() => {
                                                     setAssignOrderId(o.orderId);
+                                                    if (o.shipperId) {
+                                                        setAssignShipperId(o.shipperId);
+                                                    } else if (shippers.length > 0) {
+                                                        const activeShipper =
+                                                            shippers.find((s) => s.status === 'Active') ?? shippers[0];
+                                                        setAssignShipperId(activeShipper.id);
+                                                    }
                                                     setIsAssignModalOpen(true);
                                                 }}
                                             >
@@ -247,7 +256,11 @@ export const OrderShipperDispatchSection: React.FC<OrderShipperDispatchProps> = 
                     >
                         <div className={styles.modalHeader}>
                             <div>
-                                <h3>Điều phối & Phân công Vận đơn cho Shipper</h3>
+                                <h3>
+                                    {isReassigningShipper
+                                        ? 'Đổi Shipper phụ trách Vận đơn'
+                                        : 'Điều phối & Phân công Vận đơn cho Shipper'}
+                                </h3>
                                 <p>Hệ thống tự động kiểm tra trạng thái hoạt động và giới hạn đơn nhận đồng thời</p>
                             </div>
                             <button
@@ -270,8 +283,7 @@ export const OrderShipperDispatchSection: React.FC<OrderShipperDispatchProps> = 
                                     {dispatchOrders.map((o) => (
                                         <option key={o.orderId} value={o.orderId}>
                                             {o.orderCode} - {o.customerName} (
-                                            {dispatchStatusLabels[o.status] ?? o.status}) •{' '}
-                                            {o.shippingAddress}
+                                            {dispatchStatusLabels[o.status] ?? o.status})
                                         </option>
                                     ))}
                                 </select>
@@ -287,7 +299,7 @@ export const OrderShipperDispatchSection: React.FC<OrderShipperDispatchProps> = 
                                     {shippers.map((s) => (
                                         <option key={s.id} value={s.id}>
                                             {s.name} ({s.area}) — Tải: {s.activeOrdersCount}/
-                                            {s.maxConcurrentOrders} đơn [{s.status}]
+                                            {s.maxConcurrentOrders} đơn
                                         </option>
                                     ))}
                                 </select>
@@ -302,7 +314,7 @@ export const OrderShipperDispatchSection: React.FC<OrderShipperDispatchProps> = 
                                 Hủy
                             </button>
                             <button type="submit" className={styles.btnPrimary}>
-                                Xác nhận Phân công
+                                {isReassigningShipper ? 'Xác nhận Đổi Shipper' : 'Xác nhận Phân công'}
                             </button>
                         </div>
                     </form>

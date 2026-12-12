@@ -27,6 +27,16 @@ namespace AncientBook.Infrastructure.Services
             };
         }
 
+        public List<TtsSegmentDto> ExtractSegments(Stream fileStream, EbookFormat format)
+        {
+            return format switch
+            {
+                EbookFormat.Epub => ExtractFromEpub(fileStream),
+                EbookFormat.Pdf => ExtractFromPdf(fileStream),
+                _ => throw new NotSupportedException($"Định dạng {format} không hỗ trợ trích xuất văn bản.")
+            };
+        }
+
         // LOẠI 1: EPUB (Cứ xuống dòng / thẻ khối / <br> là 1 khối)
         private List<TtsSegmentDto> ExtractFromEpub(Stream fileStream)
         {

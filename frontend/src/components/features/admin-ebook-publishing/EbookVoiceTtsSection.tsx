@@ -96,8 +96,8 @@ export const EbookVoiceTtsSection: React.FC<Props> = ({
                 <div className={styles.disabledNoticeBox}>
                     <p style={{ margin: 0 }}>
                         {isScan
-                            ? '● Nhóm tư liệu thị giác / scan nguyên bản: Giữ nguyên vẹn hình thức trực quan, không áp dụng chuyển đổi giọng đọc số theo chuẩn phân loại.'
-                            : '● Nhóm tài liệu học thuật / chuyên ngành: Tập trung vào nội dung văn bản và tra cứu thuật ngữ với Trợ lý AI, không áp dụng Giọng đọc số theo chuẩn phân loại.'}
+                            ? '● Chế độ đọc nguyên bản: Không áp dụng Trợ lý AI và Giọng đọc số.'
+                            : '● Chế độ Chỉ Trợ lý AI: Tập trung vào đọc và hỏi đáp AI, không áp dụng Giọng đọc số (TTS).'}
                     </p>
                 </div>
             )}

@@ -144,8 +144,8 @@ namespace AncientBook.Infrastructure.Services
             if (edition == null)
                 throw new KeyNotFoundException($"Không tìm thấy ấn bản sách với ID {editionId}.");
 
-            if (edition.PresetType == EbookPresetType.ScannedBook)
-                throw new InvalidOperationException("Scanned books do not support TTS.");
+            if (edition.PresetType != EbookPresetType.EpubStandard)
+                throw new InvalidOperationException("Chỉ nhóm cấu hình 'Trợ lý AI + Giọng đọc số' mới hỗ trợ sinh âm thanh TTS.");
 
             if (string.IsNullOrWhiteSpace(edition.DropboxPath))
                 throw new InvalidOperationException("Ấn bản chưa có đường dẫn tệp trên Dropbox (DropboxPath).");
@@ -163,7 +163,7 @@ namespace AncientBook.Infrastructure.Services
             List<TtsSegmentDto> rawSegments;
             using (bookStream)
             {
-                rawSegments = _ttsExtractor.ExtractSegments(bookStream, edition.PresetType);
+                rawSegments = _ttsExtractor.ExtractSegments(bookStream, edition.Format);
             }
 
             if (rawSegments == null || !rawSegments.Any())

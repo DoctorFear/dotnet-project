@@ -139,6 +139,9 @@ public class DeliveryService : IDeliveryService
         }
 
         string? note = null;
+        bool hasKeptPaidDigital = wasPaid && order.OrderItems.Any(i =>
+            i.PurchaseType == PurchaseType.Rental ||
+            (i.PurchaseType == PurchaseType.EBook && i.UnitPrice > 0));
         if (next == OrderStatus.Failed)
         {
             var reason = await _db.Set<FailureReason>().AsNoTracking().FirstOrDefaultAsync(f =>
@@ -157,11 +160,15 @@ public class DeliveryService : IDeliveryService
         }
         else if (next == OrderStatus.Returned)
         {
-            note = "Shipper đã thu hồi sách hoàn trả thành công.";
+            note = hasKeptPaidDigital
+                ? "Shipper đã thu hồi sách vật lý hoàn trả thành công (giữ nguyên gói thuê/E-Book)."
+                : "Shipper đã thu hồi sách hoàn trả thành công.";
             await RestorePhysicalInventoryAsync(order, actor, shipperUserId, "ReturnStockRestored", note);
             WorkflowSupport.Notify(_db, $"Đơn #{orderId} đã thu hồi hoàn trả thành công và nhập lại kho.", orderId);
             WorkflowSupport.Notify(_db,
-                $"Đã thu hồi sách hoàn trả của đơn #{orderId}. Quy trình hoàn tiền và điểm đã được cập nhật.",
+                hasKeptPaidDigital
+                    ? $"Đã thu hồi sách vật lý hoàn trả của đơn #{orderId}. Gói thuê/E-Book đã thanh toán vẫn được giữ nguyên và không hoàn lại điểm F-Point."
+                    : $"Đã thu hồi sách hoàn trả của đơn #{orderId}. Quy trình hoàn tiền và điểm đã được cập nhật.",
                 orderId, order.UserId);
         }
 
@@ -180,7 +187,8 @@ public class DeliveryService : IDeliveryService
         }
         if (next == OrderStatus.Returned)
         {
-            order.IsPaid = false;
+            // Đơn có sách vật lý + thuê/E-Book vẫn giữ trạng thái đã thanh toán cho phần nội dung số
+            order.IsPaid = hasKeptPaidDigital;
             if (order.CodCollectedAmount > 0) order.CodSettlementStatus = "RefundRequired";
         }
         WorkflowSupport.StatusHistory(_db, order, previous, actor, note);

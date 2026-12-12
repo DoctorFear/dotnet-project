@@ -7,7 +7,7 @@ namespace AncientBook.Infrastructure.Persistence;
 
 public static class OrderSeeder
 {
-    private const string SeedPrefix = "OrderSeeder:v1:";
+    private const string SeedPrefix = "OrderSeeder:v5:";
     private const int ScenarioOffset = 3000;
 
     // Tạo đủ tình huống lịch sử cho member_an, không ghi đè đơn hoặc số dư đã có.
@@ -28,24 +28,35 @@ public static class OrderSeeder
         var books = await db.Books.AsNoTracking().Where(b => b.Status == BookStatus.Selling && b.IsPhysicalAvailable && b.StockCount > 0)
             .OrderBy(b => b.Id).ToListAsync();
         if (books.Count < 3) { await tx.CommitAsync(); return; }
+        var ebookBooks = await db.Books.AsNoTracking().Where(b => b.Status == BookStatus.Selling && b.IsEBookAvailable)
+            .OrderBy(b => b.Id).ToListAsync();
+        var editionFormats = await db.EbookEditions.AsNoTracking()
+            .Where(e => e.Status == EditionPublishStatus.Published)
+            .GroupBy(e => e.BookId)
+            .ToDictionaryAsync(g => g.Key, g => g.OrderBy(e => e.Id).First().Format);
+        var pdfEbookBooks = ebookBooks.Where(b => editionFormats.TryGetValue(b.Id, out var f) && f == EbookFormat.Pdf).ToList();
+        var epubEbookBooks = ebookBooks.Where(b => editionFormats.TryGetValue(b.Id, out var f) && f == EbookFormat.Epub).ToList();
+        var shippers = await db.Shippers.AsNoTracking().Where(s => s.Status == "Active")
+            .OrderBy(s => s.Id).ToListAsync();
         var scenarios = new (int Code, string Format, int ItemCount, bool Old, bool Reviewed)[]
         {
-            (0, "physical", 1, false, false), (2, "mixed", 3, false, false), (63, "online", 3, false, false),
-            (1, "physical", 2, false, false), (21, "mixed", 2, false, false),
-            (4, "physical", 3, false, false), (24, "mixed", 2, false, false),
-            (6, "physical", 1, false, false), (26, "mixed", 3, false, false),
-            (8, "physical", 1, false, false), (28, "physical", 3, false, true), (14, "online", 1, false, false),
-            (17, "physical", 2, true, true), (15, "online", 2, true, false), (13, "mixed", 3, true, true),
-            (9, "physical", 2, false, false), (69, "online", 1, false, false), (49, "mixed", 3, false, false),
-            (16, "physical", 3, false, false), (36, "mixed", 2, false, false),
-            (18, "physical", 1, false, false), (38, "physical", 3, false, true),
-            (19, "physical", 2, false, false), (39, "physical", 1, false, true),
-            (10, "physical", 1, false, false), (30, "physical", 3, false, true),
-            (11, "physical", 2, false, false), (31, "physical", 1, false, false),
-            (12, "physical", 1, false, true), (32, "physical", 3, false, false)
+            (0, "physical", 1, false, false),
+            (1, "physical", 1, false, false),
+            (2, "mixed", 2, false, false),
+            (3, "ebook-pdf", 1, false, false),
+            (23, "ebook-epub", 1, false, false),
+            (4, "physical", 1, false, false),
+            (6, "physical", 1, false, false),
+            (9, "physical", 1, false, false),
+            (10, "physical", 1, false, false),
+            (11, "physical", 1, false, false),
+            (12, "physical", 1, false, true),
+            (13, "mixed", 2, true, true),
+            (14, "online-rental", 1, false, false),
+            (15, "online-rental", 1, true, false)
         };
         var expectedKeys = scenarios.Select(s => SeedPrefix + (ScenarioOffset + s.Code)).ToArray();
-        var seeded = await db.Orders.Where(o => o.UserId == user.Id && o.CreatedBy != null && o.CreatedBy.StartsWith(SeedPrefix)).ToListAsync();
+        var seeded = await db.Orders.Where(o => o.UserId == user.Id && o.CreatedBy != null && o.CreatedBy.StartsWith("OrderSeeder:v")).ToListAsync();
         var stale = seeded.Where(o => !expectedKeys.Contains(o.CreatedBy)).ToList();
         if (stale.Count > 0)
         {
@@ -84,7 +95,10 @@ public static class OrderSeeder
             var scenario = sample.Code % 20;
             var book = books[index % books.Count];
             var mixed = sample.Format == "mixed";
-            var online = sample.Format == "online";
+            var isFixedPdfEbook = sample.Format == "ebook-pdf";
+            var isFixedEpubEbook = sample.Format == "ebook-epub";
+            var isFixedRental = sample.Format == "online-rental";
+            var online = sample.Format == "online" || isFixedPdfEbook || isFixedEpubEbook || isFixedRental;
             var state = scenario switch
             {
                 0 or 2 => OrderStatus.Pending,
@@ -102,18 +116,61 @@ public static class OrderSeeder
                 : now.AddHours(-60).AddMinutes(index * 90);
             var completed = online ? orderDate.AddMinutes(5) : orderDate.AddHours(6);
             var hasReturn = scenario is 10 or 11 or 12 or 18 or 19;
+            var isOnlinePayment = online || mixed || index % 2 == 0;
+            var paymentMethod = isOnlinePayment ? "MoMo" : "COD";
+            var hasPaidDigital = online || mixed;
+            var isPaid = isOnlinePayment
+                ? state switch
+                {
+                    OrderStatus.Pending => false,
+                    OrderStatus.Failed => false,
+                    OrderStatus.Returned => hasPaidDigital,
+                    _ => true
+                }
+                : state is OrderStatus.Completed or OrderStatus.ReturnRequested or OrderStatus.ReturnApproved;
+            int? assignedShipperId = null;
+            if (!online && shippers.Count > 0)
+            {
+                var candidateShipperId = shippers[index % shippers.Count].Id;
+                assignedShipperId = state switch
+                {
+                    OrderStatus.Shipping => candidateShipperId,
+                    OrderStatus.Prepared => index % 2 == 0 ? candidateShipperId : null,
+                    OrderStatus.Completed => candidateShipperId,
+                    OrderStatus.Failed when scenario == 16 => candidateShipperId,
+                    OrderStatus.Returned => candidateShipperId,
+                    _ => null // Pending, Confirmed, cancelled Failed, ReturnRequested, ReturnApproved để trống Shipper
+                };
+            }
             var order = new Order
             {
-                UserId = user.Id, Status = state, IsPaid = online ? state == OrderStatus.Completed : mixed || index % 2 == 0 && state != OrderStatus.Failed || state is OrderStatus.Completed or OrderStatus.ReturnRequested or OrderStatus.ReturnApproved or OrderStatus.Returned,
+                UserId = user.Id, Status = state, IsPaid = isPaid,
+                PaymentMethod = paymentMethod,
+                ShipperId = assignedShipperId,
                 ShippingAddress = online ? string.Empty : "28 Nguyễn Văn Cừ, Phường Chợ Quán, TP. Hồ Chí Minh",
                 OrderDate = orderDate, CreatedAt = orderDate,
                 UpdatedAt = state == OrderStatus.Pending ? orderDate : completed, CreatedBy = key
             };
-            // Phân bố đơn một đến ba sách với các gói thuê tuần, tháng và năm.
+            // Phân bố đơn sách vật lý, mua E-Book và gói thuê tuần, tháng, năm.
+            var hasEBookItem = false;
+            var hasRentalItem = false;
             for (var itemIndex = 0; itemIndex < sample.ItemCount; itemIndex++)
             {
-                var itemBook = books[(index + itemIndex) % books.Count];
-                var rental = online || mixed && itemIndex > 0;
+                var digital = online || mixed && itemIndex > 0;
+                var useEBook = isFixedPdfEbook || isFixedEpubEbook
+                    || (!isFixedRental && digital && ebookBooks.Count > 0 && (itemIndex % 2 == 1 || (online && sample.ItemCount == 1 && index % 2 == 0)));
+                var itemBook = isFixedPdfEbook && pdfEbookBooks.Count > 0
+                    ? pdfEbookBooks[index % pdfEbookBooks.Count]
+                    : isFixedEpubEbook && epubEbookBooks.Count > 0
+                        ? epubEbookBooks[index % epubEbookBooks.Count]
+                        : useEBook && ebookBooks.Count > 0
+                            ? ebookBooks[(index + itemIndex) % ebookBooks.Count]
+                            : books[(index + itemIndex) % books.Count];
+                var purchaseType = !digital
+                    ? PurchaseType.Physical
+                    : useEBook ? PurchaseType.EBook : PurchaseType.Rental;
+                if (purchaseType == PurchaseType.EBook) hasEBookItem = true;
+                if (purchaseType == PurchaseType.Rental) hasRentalItem = true;
                 var duration = (RentalDurationType)((index + itemIndex) % 3 + 1);
                 var rentalEnd = duration switch
                 {
@@ -121,28 +178,41 @@ public static class OrderSeeder
                     RentalDurationType.Monthly => completed.AddMonths(1),
                     _ => completed.AddYears(1)
                 };
+                var digitalActivated = isPaid && state is OrderStatus.Confirmed or OrderStatus.Prepared or OrderStatus.Shipping or OrderStatus.Completed or OrderStatus.ReturnRequested or OrderStatus.ReturnApproved or OrderStatus.Returned;
                 order.OrderItems.Add(new OrderItem
                 {
-                    BookId = itemBook.Id, Quantity = rental ? 1 : (index + itemIndex) % 2 + 1,
-                    PurchaseType = rental ? PurchaseType.Rental : PurchaseType.Physical,
-                    UnitPrice = !rental ? itemBook.PhysicalPrice : duration switch
+                    BookId = itemBook.Id, Quantity = digital ? 1 : (index + itemIndex) % 2 + 1,
+                    PurchaseType = purchaseType,
+                    UnitPrice = purchaseType switch
                     {
-                        RentalDurationType.Weekly => itemBook.WeeklyRentalPrice,
-                        RentalDurationType.Monthly => itemBook.MonthlyRentalPrice,
-                        _ => itemBook.YearlyRentalPrice
+                        PurchaseType.Physical => itemBook.PhysicalPrice,
+                        PurchaseType.EBook => itemBook.EBookPrice,
+                        _ => duration switch
+                        {
+                            RentalDurationType.Weekly => itemBook.WeeklyRentalPrice,
+                            RentalDurationType.Monthly => itemBook.MonthlyRentalPrice,
+                            _ => itemBook.YearlyRentalPrice
+                        }
                     },
-                    RentalDuration = rental ? duration : null,
-                    RentalStartDate = rental && state == OrderStatus.Completed ? completed : null,
-                    RentalEndDate = rental && state == OrderStatus.Completed ? rentalEnd : null
+                    RentalDuration = purchaseType == PurchaseType.Rental ? duration : null,
+                    RentalStartDate = purchaseType == PurchaseType.Rental && digitalActivated ? completed : null,
+                    RentalEndDate = purchaseType == PurchaseType.Rental && digitalActivated ? rentalEnd : null
                 });
             }
             order.SubTotal = order.OrderItems.Sum(i => i.Quantity * i.UnitPrice);
             order.FinalAmount = order.SubTotal;
+            if (paymentMethod == "COD" && state is OrderStatus.Completed or OrderStatus.ReturnRequested or OrderStatus.ReturnApproved or OrderStatus.Returned)
+            {
+                order.CodCollectedAmount = order.FinalAmount;
+                order.CodCollectedAt = completed;
+                order.CodCollectedByShipperId = assignedShipperId ?? (shippers.Count > 0 ? shippers[index % shippers.Count].Id : null);
+                order.CodSettlementStatus = state == OrderStatus.Returned ? "RefundRequired" : "Settled";
+            }
             db.Orders.Add(order);
             await db.SaveChangesAsync();
             void History(OrderStatus from, OrderStatus to, DateTime at, string? note = null) => db.OrderStatusHistories.Add(new OrderStatusHistory
             { OrderId = order.Id, FromStatus = from, ToStatus = to, ChangedAt = at, Note = note, ChangedBy = "OrderSeeder", CreatedBy = "OrderSeeder", CreatedAt = at });
-            History(OrderStatus.Pending, OrderStatus.Pending, orderDate, online || mixed || index % 2 == 0 ? "Thanh toán MoMo" : "Thanh toán COD");
+            History(OrderStatus.Pending, OrderStatus.Pending, orderDate, isOnlinePayment ? "Thanh toán MoMo" : "Thanh toán COD");
             if (state != OrderStatus.Pending && !online && scenario != 9) History(OrderStatus.Pending, OrderStatus.Confirmed, orderDate.AddHours(1));
             if (state is OrderStatus.Prepared or OrderStatus.Shipping || (!online && state != OrderStatus.Pending && state != OrderStatus.Confirmed && scenario != 9))
                 History(OrderStatus.Confirmed, OrderStatus.Prepared, orderDate.AddHours(2));
@@ -166,7 +236,7 @@ public static class OrderSeeder
                 db.BookReviews.Add(new BookReview { BookId = book.Id, UserId = user.Id, OrderId = order.Id, Rating = scenario == 10 ? 2 : 4,
                     Content = scenario == 10 ? "Bìa sách bị gập, cần đóng gói cẩn thận hơn." : "Nội dung sách hay, trình bày rõ ràng và dễ đọc.",
                     Status = scenario == 12 ? ReviewStatus.Hidden : ReviewStatus.Approved,
-                    IsVerifiedPurchase = true, VerifiedPurchaseType = online ? PurchaseType.Rental : PurchaseType.Physical,
+                    IsVerifiedPurchase = true, VerifiedPurchaseType = online ? (hasEBookItem && !hasRentalItem ? PurchaseType.EBook : PurchaseType.Rental) : PurchaseType.Physical,
                     IsPointsAwarded = false, CreatedBy = "OrderSeeder", CreatedAt = completed.AddHours(1) });
             // Chỉ tạo bản ghi tích điểm cho đơn đã hoàn thành hoặc hoàn trả; đơn chưa hoàn thành để hệ thống tự cộng sau.
             if (state == OrderStatus.Completed && order.IsPaid
@@ -192,6 +262,79 @@ public static class OrderSeeder
             }
             await db.SaveChangesAsync();
         }
+        await SeedMemberBinhAllEbooksAsync(db, now);
         await tx.CommitAsync();
+    }
+
+    private static async Task SeedMemberBinhAllEbooksAsync(ApplicationDbContext db, DateTime now)
+    {
+        var binh = await db.Users.FirstOrDefaultAsync(u => u.Username == "member_binh");
+        if (binh == null) return;
+
+        var publishedEbookBookIds = await db.EbookEditions.AsNoTracking()
+            .Where(e => e.Status == EditionPublishStatus.Published)
+            .Select(e => e.BookId)
+            .Distinct()
+            .ToListAsync();
+        if (publishedEbookBookIds.Count == 0) return;
+
+        var ownedBookIds = await db.OrderItems.AsNoTracking()
+            .Where(i => i.Order != null && i.Order.UserId == binh.Id && i.Order.IsPaid
+                && i.Order.Status == OrderStatus.Completed && i.PurchaseType == PurchaseType.EBook)
+            .Select(i => i.BookId)
+            .Distinct()
+            .ToListAsync();
+
+        var missingBookIds = publishedEbookBookIds.Except(ownedBookIds).ToList();
+        if (missingBookIds.Count == 0) return;
+
+        var missingBooks = await db.Books.AsNoTracking()
+            .Where(b => missingBookIds.Contains(b.Id))
+            .OrderBy(b => b.Id)
+            .ToListAsync();
+        if (missingBooks.Count == 0) return;
+
+        var orderDate = now.AddHours(-12);
+        var order = new Order
+        {
+            UserId = binh.Id,
+            Status = OrderStatus.Completed,
+            IsPaid = true,
+            PaymentMethod = "MoMo",
+            ShippingAddress = string.Empty,
+            OrderDate = orderDate,
+            CreatedAt = orderDate,
+            UpdatedAt = orderDate.AddMinutes(5),
+            CreatedBy = "OrderSeeder:member_binh:all-ebooks"
+        };
+
+        foreach (var book in missingBooks)
+        {
+            order.OrderItems.Add(new OrderItem
+            {
+                BookId = book.Id,
+                Quantity = 1,
+                PurchaseType = PurchaseType.EBook,
+                UnitPrice = book.EBookPrice > 0 ? book.EBookPrice : 50000m
+            });
+        }
+
+        order.SubTotal = order.OrderItems.Sum(i => i.Quantity * i.UnitPrice);
+        order.FinalAmount = order.SubTotal;
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+
+        db.OrderStatusHistories.Add(new OrderStatusHistory
+        {
+            OrderId = order.Id,
+            FromStatus = OrderStatus.Pending,
+            ToStatus = OrderStatus.Completed,
+            ChangedAt = orderDate.AddMinutes(5),
+            Note = "Thanh toán MoMo - Cấp toàn bộ E-Book cho member_binh",
+            ChangedBy = "OrderSeeder",
+            CreatedBy = "OrderSeeder",
+            CreatedAt = orderDate.AddMinutes(5)
+        });
+        await db.SaveChangesAsync();
     }
 }

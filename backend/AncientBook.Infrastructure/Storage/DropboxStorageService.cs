@@ -181,11 +181,10 @@ namespace AncientBook.Infrastructure.Storage
                 normalizedPath = $"{cleanBase}{normalizedPath}".Replace("//", "/");
             }
 
-            string accessToken = await GetAccessTokenAsync();
-            using var client = new DropboxClient(accessToken);
-
             try
             {
+                string accessToken = await GetAccessTokenAsync();
+                using var client = new DropboxClient(accessToken);
                 var response = await client.Files.DownloadAsync(normalizedPath);
                 var memoryStream = new MemoryStream();
 
@@ -197,12 +196,60 @@ namespace AncientBook.Infrastructure.Storage
                 memoryStream.Position = 0;
                 return memoryStream;
             }
-            catch (Dropbox.Api.ApiException<Dropbox.Api.Files.DownloadError> ex)
+            catch (Exception ex) when (ex is Dropbox.Api.ApiException<Dropbox.Api.Files.DownloadError> or InvalidOperationException or HttpRequestException)
             {
-                throw new InvalidOperationException(
-                    $"Không tìm thấy tệp trên Dropbox tại đường dẫn: '{normalizedPath}'. " +
-                    $"Đường dẫn gốc truyền vào: '{dropboxPath}'. Chi tiết lỗi: {ex.Message}", ex);
+                var localStream = TryOpenLocalWwwrootFallback(dropboxPath, cleanBase);
+                if (localStream != null)
+                {
+                    return localStream;
+                }
+
+                if (ex is Dropbox.Api.ApiException<Dropbox.Api.Files.DownloadError>)
+                {
+                    throw new InvalidOperationException(
+                        $"Không tìm thấy tệp trên Dropbox tại đường dẫn: '{normalizedPath}'. " +
+                        $"Đường dẫn gốc truyền vào: '{dropboxPath}'. Chi tiết lỗi: {ex.Message}", ex);
+                }
+
+                throw;
             }
+        }
+
+        private static Stream? TryOpenLocalWwwrootFallback(string originalPath, string cleanBase)
+        {
+            var relative = originalPath.Replace("\\", "/").Trim().TrimStart('/');
+            var basePrefix = cleanBase.Trim('/');
+            if (!string.IsNullOrEmpty(basePrefix) && relative.StartsWith(basePrefix + "/", StringComparison.OrdinalIgnoreCase))
+            {
+                relative = relative[(basePrefix.Length + 1)..];
+            }
+            if (relative.StartsWith("wwwroot/", StringComparison.OrdinalIgnoreCase))
+            {
+                relative = relative["wwwroot/".Length..];
+            }
+            if (string.IsNullOrWhiteSpace(relative)) return null;
+
+            string[] roots =
+            [
+                Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"),
+                Path.Combine(AppContext.BaseDirectory, "wwwroot")
+            ];
+
+            foreach (var root in roots)
+            {
+                var fullRoot = Path.GetFullPath(root);
+                var candidate = Path.GetFullPath(Path.Combine(fullRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+                if (!candidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                if (File.Exists(candidate))
+                {
+                    return new FileStream(candidate, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+                }
+            }
+
+            return null;
         }
 
         public async Task DeleteFileAsync(string fileUrlOrPath)

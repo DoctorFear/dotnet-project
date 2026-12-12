@@ -136,10 +136,14 @@ public partial class FPointService
             ?? throw new KeyNotFoundException("Không tìm thấy đơn hàng.");
 
         bool usedFPoints = order.DiscountAmount > 0 || order.PointsId != null;
+        bool hasKeptPaidDigital = await _db.Set<OrderItem>().AnyAsync(i =>
+            i.OrderId == orderId &&
+            (i.PurchaseType == PurchaseType.Rental || (i.PurchaseType == PurchaseType.EBook && i.UnitPrice > 0)));
 
         var redeem = await _db.Set<FPoints>().FirstOrDefaultAsync(p =>
             p.SourceKey == $"Order:{orderId}:Redeem" && p.PointUsed > 0);
-        var refundRedeem = order.Status is OrderStatus.Failed or OrderStatus.Returned;
+        // Hoàn hàng có sách vật lý + thuê/E-Book chỉ trả sách vật lý, không hoàn lại F-Point đã sử dụng
+        var refundRedeem = order.Status == OrderStatus.Failed || (order.Status == OrderStatus.Returned && !hasKeptPaidDigital);
         if (refundRedeem && redeem != null)
         {
             var actor = order.UpdatedBy ?? "System";
